@@ -1,0 +1,41 @@
+.root {
+  max-width: 560px;
+  font-family: var(--font-serif);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  color: var(--fg);
+}
+
+.root[data-expanded] {
+  animation: expand var(--dur) var(--ease-out) both;
+}
+
+.p + .p {
+  margin-top: 0.8em;
+}
+
+.toggle {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: var(--font-serif);
+  font-size: inherit;
+  font-style: italic;
+  line-height: inherit;
+  color: var(--fg);
+  white-space: nowrap;
+  text-decoration: none;
+  text-underline-offset: 3px;
+}
+
+.toggle:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+}
+
+@keyframes expand {
+  from {
+    opacity: 0.6;
+  }
+}

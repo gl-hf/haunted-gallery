@@ -1,0 +1,53 @@
+.toggleBar {
+  position: fixed;
+  top: calc(var(--header-h) + var(--toggle-top));
+  right: var(--pad-x);
+  z-index: 30;
+  border-radius: var(--r-pill);
+  background: var(--btn-ghost-bg);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+/* Full-viewport scene stage: fills everything under the sticky header. */
+.stage {
+  position: fixed;
+  inset: var(--header-h) 0 0 0;
+  z-index: 1;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  animation: viewIn 360ms var(--ease-out) both;
+}
+
+.list {
+  padding: calc(var(--toggle-top) + var(--toggle-h) + 44px) var(--pad-x) 0;
+  animation: viewIn 360ms var(--ease-out) both;
+}
+
+.stageScroll {
+  padding: calc(var(--toggle-top) + var(--toggle-h) + 40px) var(--pad-x) 80px;
+}
+
+@keyframes viewIn {
+  from {
+    opacity: 0;
+  }
+}
+
+[data-motion='reduced'] .stage,
+[data-motion='reduced'] .list {
+  animation-duration: 160ms;
+}
+
+@media (max-width: 760px) {
+  .toggleBar {
+    right: 16px;
+  }
+
+  .list,
+  .stageScroll {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+}

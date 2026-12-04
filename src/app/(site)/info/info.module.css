@@ -1,0 +1,230 @@
+.page {
+  padding: 56px var(--pad-x) 0;
+}
+
+.hero {
+  display: flex;
+  justify-content: center;
+}
+
+.heroTitle {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  font-family: var(--font-display);
+  font-weight: 400;
+  line-height: 0.86;
+  text-transform: uppercase;
+}
+
+.quoted {
+  position: relative;
+  z-index: 1;
+  font-size: var(--fs-d-xl);
+}
+
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  width: 100%;
+  margin-top: -10px;
+  font-size: var(--fs-d-xl);
+}
+
+.left {
+  justify-self: center;
+}
+
+.right {
+  justify-self: center;
+}
+
+.figure {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 28px 24px 0;
+}
+
+.ghost {
+  color: var(--fg);
+  animation: float 6s ease-in-out infinite;
+}
+
+[data-theme='haunted'] .ghost {
+  filter: drop-shadow(0 0 28px var(--accent));
+}
+
+.shadow {
+  width: 150px;
+  height: 14px;
+  margin-top: 26px;
+  border-radius: 50%;
+  background: var(--hairline);
+  filter: blur(4px);
+  animation: shadow 6s ease-in-out infinite;
+}
+
+@keyframes float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-14px);
+  }
+}
+
+@keyframes shadow {
+  0%,
+  100% {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scaleX(0.82);
+    opacity: 0.6;
+  }
+}
+
+[data-motion='reduced'] .ghost,
+[data-motion='reduced'] .shadow {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ghost,
+  .shadow {
+    animation: none;
+  }
+}
+
+.bio {
+  max-width: 520px;
+  margin: 56px auto 0;
+  font-family: var(--font-serif);
+  font-size: 19px;
+  line-height: 1.22;
+  text-align: center;
+}
+
+.bio > p + p {
+  margin-top: 1em;
+}
+
+.fade {
+  color: var(--muted);
+}
+
+.label {
+  margin: 64px 0 18px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-mono);
+  font-weight: 400;
+  letter-spacing: var(--ls-mono);
+  line-height: 1.4;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.howTo {
+  display: grid;
+  gap: 0;
+  border-top: var(--bw-hair) solid var(--hairline);
+  text-align: left;
+}
+
+.howTo li {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  gap: 12px;
+  padding: 12px 0 11px;
+  border-bottom: var(--bw-hair) solid var(--hairline);
+  font-family: var(--font-mono);
+  font-size: var(--fs-mono-link);
+  letter-spacing: var(--ls-toggle);
+  line-height: 1.5;
+  text-transform: uppercase;
+}
+
+.howKey {
+  color: var(--faint);
+}
+
+.tryIt {
+  margin-top: 22px;
+}
+
+.tryIt a {
+  font-family: var(--font-mono);
+  font-size: var(--fs-mono-link);
+  letter-spacing: var(--ls-toggle);
+  color: var(--fg);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+
+.credits {
+  display: grid;
+  gap: 16px;
+}
+
+.credits dt {
+  font-family: var(--font-display);
+  font-size: var(--fs-d-xs);
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.credits dd {
+  margin-top: 4px;
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  color: var(--muted);
+}
+
+@media (max-width: 1100px) {
+  .quoted,
+  .split {
+    font-size: clamp(64px, 10vw, var(--fs-d-xl));
+  }
+
+  .ghost {
+    width: 190px;
+    height: 150px;
+  }
+}
+
+@media (max-width: 640px) {
+  .page {
+    padding: 36px 16px 0;
+  }
+
+  .quoted,
+  .split {
+    font-size: clamp(48px, 15vw, 72px);
+  }
+
+  .figure {
+    padding: 16px 8px 0;
+  }
+
+  .ghost {
+    width: 96px;
+    height: 76px;
+  }
+
+  .shadow {
+    width: 64px;
+    height: 8px;
+    margin-top: 12px;
+  }
+
+  .bio {
+    font-size: var(--fs-body);
+  }
+}

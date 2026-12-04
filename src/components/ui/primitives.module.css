@@ -1,0 +1,117 @@
+.mono {
+  font-family: var(--font-mono);
+  font-size: var(--fs-mono);
+  letter-spacing: var(--ls-mono);
+  text-transform: uppercase;
+  line-height: 1.4;
+}
+
+.counter {
+  composes: mono;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+  letter-spacing: var(--ls-toggle);
+  font-variant-numeric: tabular-nums;
+}
+
+.counterLine {
+  display: inline-block;
+  width: var(--counter-line);
+  height: var(--bw-hair);
+  background: currentColor;
+}
+
+.hint {
+  composes: mono;
+  letter-spacing: var(--ls-hint);
+  color: var(--faint);
+}
+
+.roundButton {
+  width: var(--round-btn);
+  height: var(--round-btn);
+  border-radius: 50%;
+  border: var(--bw-hair) solid var(--hairline);
+  background: var(--btn-ghost-bg);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: var(--fg);
+  display: inline-grid;
+  place-items: center;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  cursor: pointer;
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out);
+}
+
+.roundButton:hover {
+  border-color: var(--border-strong);
+}
+
+.roundButton:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  height: var(--toggle-h);
+  padding: 3px;
+  border: var(--bw-hair) solid var(--border-strong);
+  border-radius: var(--r-pill);
+  background: transparent;
+  gap: 2px;
+}
+
+.toggleSegment {
+  composes: mono;
+  height: var(--toggle-seg-h);
+  padding: 0 13px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--muted);
+  letter-spacing: var(--ls-toggle);
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.toggleSegment[aria-pressed='true'] {
+  background: var(--inverse-bg);
+  color: var(--inverse-fg);
+}
+
+.pill {
+  composes: mono;
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 10px;
+  border: var(--bw-hair) solid var(--hairline);
+  border-radius: var(--r-pill);
+  color: var(--fg);
+  letter-spacing: var(--ls-toggle);
+  text-decoration: none;
+}
+
+a.pill:hover {
+  border-color: var(--border-strong);
+}
+
+.linkArrow {
+  composes: mono;
+  font-size: var(--fs-mono-link);
+  letter-spacing: var(--ls-toggle);
+  color: var(--fg);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-thickness: 1px;
+}
