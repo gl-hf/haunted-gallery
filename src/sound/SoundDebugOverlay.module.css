@@ -1,0 +1,25 @@
+.overlay {
+  position: fixed;
+  left: 12px;
+  bottom: 12px;
+  z-index: 2000;
+  margin: 0;
+  padding: 10px 12px;
+  min-width: 300px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.45;
+  white-space: pre;
+  color: var(--inverse-fg);
+  background: var(--inverse-bg);
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow-pop);
+  opacity: 0.92;
+  pointer-events: none;
+}
+
+.overlay[data-state='suspended'],
+.overlay[data-state='interrupted'],
+.overlay[data-state='closed'] {
+  outline: 2px solid var(--danger);
+}

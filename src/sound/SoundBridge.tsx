@@ -3,9 +3,11 @@
 // (crossfade light <-> haunted layers), ducks music while a painting is focused, and fades
 // audio out while the tab is hidden.
 import { useEffect } from 'react';
+import { useBackdropStore } from '@/stores/backdrop';
 import { useSceneStore } from '@/stores/scene';
 import { useThemeStore } from '@/stores/theme';
 import { sound } from './index';
+import { SoundDebugOverlay } from './SoundDebugOverlay';
 
 export function SoundBridge() {
   useEffect(() => {
@@ -16,6 +18,14 @@ export function SoundBridge() {
 
     const unsubscribeScene = useSceneStore.subscribe((state, prev) => {
       if (state.focusedArtworkId !== prev.focusedArtworkId) sound.duck(state.focusedArtworkId !== null);
+    });
+
+    // Scene soundscape follows the backdrop choice (remembered before opt-in). When no backdrop is visible the
+    // host stops publishing source positions, so the positional source falls back to "far away".
+    sound.setScene(useBackdropStore.getState().scene);
+    const unsubscribeBackdrop = useBackdropStore.subscribe((state, prev) => {
+      if (state.scene !== prev.scene) sound.setScene(state.scene);
+      if (state.visible !== prev.visible && !state.visible) sound.setSceneSource(null);
     });
 
     // setPaused only drives the master fade; when visible again the mute state still applies.
@@ -32,11 +42,12 @@ export function SoundBridge() {
     return () => {
       unsubscribeTheme();
       unsubscribeScene();
+      unsubscribeBackdrop();
       document.removeEventListener('visibilitychange', onVisibility);
       for (const ev of gestureEvents) window.removeEventListener(ev, onGesture, { capture: true });
       sound.setPaused(false);
     };
   }, []);
 
-  return null;
+  return <SoundDebugOverlay />;
 }

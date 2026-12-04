@@ -4,8 +4,11 @@
  * Tone.js is imported only inside `enable()`: importing it creates an AudioContext, and the
  * site must not create one before the user opts in through the sound gate.
  */
+import { isSceneId, type AudioSourceHint, type BackdropSceneId } from '@/backdrop/contracts';
 import type { Theme } from '@/lib/theme';
 import type { Engine } from './engine';
+import { SCENE_CROSSFADE_S } from './scenes/policy';
+import { OneShotScheduler } from './scenes/scheduler';
 import {
   LAYER_KEYS,
   LAYER_RAMP_S,
@@ -36,6 +39,8 @@ export interface SoundManagerOptions {
   storage?: KeyValueStorage | null;
   /** Give up if the AudioContext has not started after this long (ms). */
   startTimeoutMs?: number;
+  /** Random source for the scene one-shot scheduler (delay + choice). Defaults to Math.random. */
+  random?: () => number;
 }
 
 /** Steering (haunted-mode.md): mute reaches silence within 100 ms. */
@@ -87,12 +92,23 @@ export class SoundManager implements SoundApi {
   /** Bumped by disable() so an in-flight enable() can tell it was cancelled. */
   private generation = 0;
   private warned = false;
+  private offState: (() => void) | null = null;
+  private scene: BackdropSceneId | null = null;
+  private readonly random: () => number;
+  private readonly scheduler: OneShotScheduler;
 
   constructor(options: SoundManagerOptions = {}) {
     this.storage = options.storage === undefined ? defaultStorage() : options.storage;
     this.limiter = new RateLimiter(SFX_MIN_INTERVAL_MS, options.now ?? defaultNow);
     this.startTimeoutMs = options.startTimeoutMs ?? START_TIMEOUT_MS;
     this._muted = this.read(MUTED_KEY) === '1';
+    this.random = options.random ?? Math.random;
+    this.scheduler = new OneShotScheduler(() => this.fireSceneOneShot(), this.random);
+  }
+
+  /** Scene soundscape as last set by setScene (null = none). */
+  get currentScene(): BackdropSceneId | null {
+    return this.scene;
   }
 
   get enabled(): boolean {
@@ -118,6 +134,7 @@ export class SoundManager implements SoundApi {
     this.theme = theme;
     if (this._enabled) {
       this.applyLayers(THEME_CROSSFADE_S);
+      this.applySceneNight();
       return Promise.resolve();
     }
     if (!this.enabling) {
@@ -138,10 +155,20 @@ export class SoundManager implements SoundApi {
       // Resumes the AudioContext. Rejects/hangs if the browser refuses (no user gesture).
       await withTimeout(Tone.start(), this.startTimeoutMs, 'AudioContext did not start');
       if (gen !== this.generation) return; // disable() was called meanwhile
-      this.engine = createEngine(Tone, { master: this.masterTarget(), ducked: this.ducked });
+      this.engine = createEngine(Tone, {
+        master: this.masterTarget(),
+        ducked: this.ducked,
+        night: this.theme === 'haunted',
+      });
+      // The browser/OS may suspend the context later (device switch, long background tab, iOS
+      // interruption). Surface it to subscribers (mute icon, dev overlay); the next gesture resumes it.
+      this.offState = this.engine.onStateChange(() => this.notify());
       this._enabled = true;
       this.write(SOUND_PREF_KEY, 'on');
+      // A scene chosen before opt-in fades in with the rest of the ambience.
+      if (this.scene) this.engine.setScene(this.scene, SCENE_CROSSFADE_S);
       this.applyLayers(THEME_CROSSFADE_S);
+      this.syncScheduler();
       this.notify();
     } catch (err) {
       this.warnOnce('enable failed, staying silent', err);
@@ -176,6 +203,9 @@ export class SoundManager implements SoundApi {
   }
 
   private teardown(): void {
+    this.scheduler.stop();
+    this.offState?.();
+    this.offState = null;
     this.engine?.dispose();
     this.engine = null;
     this._enabled = false;
@@ -188,6 +218,7 @@ export class SoundManager implements SoundApi {
     this._muted = muted;
     this.write(MUTED_KEY, muted ? '1' : '0');
     this.engine?.setMaster(this.masterTarget(), MUTE_RAMP_S);
+    this.syncScheduler();
     this.notify();
   }
 
@@ -196,6 +227,31 @@ export class SoundManager implements SoundApi {
     if (paused === this.paused) return;
     this.paused = paused;
     this.engine?.setMaster(this.masterTarget(), PAUSE_RAMP_S);
+    this.syncScheduler();
+    // Coming back to the tab: browsers that suspended the context while hidden allow resume() without a new
+    // gesture once the page has been activated. If they refuse, the next pointerdown retries.
+    if (!paused && this.engine && !this.engine.isRunning()) {
+      void this.engine.resume().catch(() => undefined);
+    }
+  }
+
+  /** AudioContext state, or 'none' before opt-in. */
+  get contextState(): string {
+    return this.engine?.contextState() ?? 'none';
+  }
+
+  /** Dev overlay snapshot (null while disabled). */
+  debug():
+    | (ReturnType<Engine['debug']> & { paused: boolean; ducked: boolean; theme: Theme; oneShots: boolean })
+    | null {
+    if (!this.engine) return null;
+    return {
+      ...this.engine.debug(),
+      paused: this.paused,
+      ducked: this.ducked,
+      theme: this.theme,
+      oneShots: this.scheduler.running,
+    };
   }
 
   play(id: SfxId, params?: PlayParams): void {
@@ -231,6 +287,33 @@ export class SoundManager implements SoundApi {
     if (theme === this.theme) return;
     this.theme = theme;
     this.applyLayers(THEME_CROSSFADE_S);
+    this.applySceneNight();
+  }
+
+  setScene(scene: BackdropSceneId | null): void {
+    if (scene !== null && !isSceneId(scene)) return;
+    if (scene === this.scene) return;
+    this.scene = scene;
+    if (this.engine) {
+      try {
+        this.engine.setScene(scene, SCENE_CROSSFADE_S);
+      } catch (err) {
+        this.warnOnce('scene switch failed', err);
+      }
+      // room tone / generic wind / drone follow whether a scene plays
+      this.applyLayers(SCENE_CROSSFADE_S);
+    }
+    this.syncScheduler();
+  }
+
+  setSceneSource(hint: AudioSourceHint | null): void {
+    // Hot path (~10×/s): plain checks, then a few param ramps inside the engine. Never builds nodes.
+    if (!this.engine || !this._enabled || this._muted || this.paused || this.scene === null) return;
+    try {
+      this.engine.setSceneSource(hint);
+    } catch (err) {
+      this.warnOnce('scene source update failed', err);
+    }
   }
 
   subscribe(listener: () => void): () => void {
@@ -242,7 +325,7 @@ export class SoundManager implements SoundApi {
 
   /** Current target level per internal layer key (diagnostics / tests). */
   layerTargets(): Record<LayerKey, number> {
-    return layerTargets(this.theme, this.levels);
+    return layerTargets(this.theme, this.levels, this.scene !== null);
   }
 
   // -------------------------------------------------------------------------------------------
@@ -251,9 +334,32 @@ export class SoundManager implements SoundApi {
     return this._muted || this.paused ? 0 : 1;
   }
 
+  private applySceneNight(): void {
+    try {
+      this.engine?.setSceneNight(this.theme === 'haunted', SCENE_CROSSFADE_S);
+    } catch (err) {
+      this.warnOnce('scene night switch failed', err);
+    }
+  }
+
+  /** One-shots run only while they can be heard: enabled, unmuted, tab visible, a scene set. */
+  private syncScheduler(): void {
+    this.scheduler.setRunning(
+      this.engine !== null && this._enabled && !this._muted && !this.paused && this.scene !== null,
+    );
+  }
+
+  private fireSceneOneShot(): void {
+    try {
+      this.engine?.sceneOneShot(this.random());
+    } catch (err) {
+      this.warnOnce('scene one-shot failed', err);
+    }
+  }
+
   private applyLayers(seconds: number, only?: LayerId): void {
     if (!this.engine) return;
-    const targets = layerTargets(this.theme, this.levels);
+    const targets = layerTargets(this.theme, this.levels, this.scene !== null);
     try {
       for (const key of LAYER_KEYS) {
         if (only && LAYERS[key].id !== only) continue;

@@ -9,7 +9,8 @@
 import type { Theme } from '@/lib/theme';
 import type { LayerId, SfxId } from './types';
 
-export type Bus = 'music' | 'ambient' | 'sfx';
+/** `scene` carries the scene soundscapes (mountains / meadow / space); no `LayerKey` uses it. */
+export type Bus = 'music' | 'ambient' | 'sfx' | 'scene';
 
 export type LayerKey =
   | 'music:light'
@@ -52,12 +53,28 @@ export function clamp01(v: number): number {
   return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0;
 }
 
-/** Target level (0..1) of every layer key for a theme and the user levels. */
-export function layerTargets(theme: Theme, levels: Record<LayerId, number>): Record<LayerKey, number> {
+/**
+ * While a scene soundscape plays, its bed replaces the room tone and the generic wind (lowered, not cut), and the
+ * haunted drone keeps playing underneath, quieter. Music and interaction layers are untouched.
+ */
+export const SCENE_ACTIVE_SCALE: Partial<Record<LayerKey, number>> = {
+  room: 0.2,
+  'wind:light': 0.25,
+  'wind:haunted': 0.35,
+  drone: 0.55,
+};
+
+/** Target level (0..1) of every layer key for a theme and the user levels (`sceneActive`: a scene soundscape plays). */
+export function layerTargets(
+  theme: Theme,
+  levels: Record<LayerId, number>,
+  sceneActive = false,
+): Record<LayerKey, number> {
   const out = {} as Record<LayerKey, number>;
   for (const key of LAYER_KEYS) {
     const spec = LAYERS[key];
-    out[key] = clamp01(spec.weight[theme] * clamp01(levels[spec.id]));
+    const scale = sceneActive ? (SCENE_ACTIVE_SCALE[key] ?? 1) : 1;
+    out[key] = clamp01(spec.weight[theme] * clamp01(levels[spec.id]) * scale);
   }
   return out;
 }

@@ -1,4 +1,5 @@
 import { act, render } from '@testing-library/react';
+import { useBackdropStore } from '@/stores/backdrop';
 import { useSceneStore } from '@/stores/scene';
 import { useThemeStore } from '@/stores/theme';
 import { SoundBridge } from './SoundBridge';
@@ -50,6 +51,23 @@ describe('SoundBridge', () => {
     expect(setPaused).toHaveBeenLastCalledWith(false);
 
     unmount();
+    expect(h.toneFactory).not.toHaveBeenCalled();
+  });
+
+  it('follows the backdrop scene and clears the source when the backdrop hides', () => {
+    const setScene = vi.spyOn(sound, 'setScene');
+    const setSceneSource = vi.spyOn(sound, 'setSceneSource');
+    const { unmount } = render(<SoundBridge />);
+    expect(setScene).toHaveBeenLastCalledWith(useBackdropStore.getState().scene);
+    act(() => useBackdropStore.getState().setScene('meadow'));
+    expect(setScene).toHaveBeenLastCalledWith('meadow');
+    act(() => useBackdropStore.getState().setVisible(true));
+    expect(setSceneSource).not.toHaveBeenCalled();
+    act(() => useBackdropStore.getState().setVisible(false));
+    expect(setSceneSource).toHaveBeenLastCalledWith(null);
+    unmount();
+    act(() => useBackdropStore.getState().setScene('space'));
+    expect(setScene).not.toHaveBeenCalledWith('space');
     expect(h.toneFactory).not.toHaveBeenCalled();
   });
 

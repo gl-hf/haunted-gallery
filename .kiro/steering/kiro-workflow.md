@@ -16,6 +16,7 @@ Three feature specs in `.kiro/specs/`, each with `requirements.md` (user stories
 | `gallery-core` | data model, repository adapters, Supabase + RLS, site shell, pages, search, admin, deploy |
 | `immersive-scene` | preloader, sound gate, scene shell + fallback, reveal, hall, clothesline, SoundManager, transitions, performance |
 | `haunted-mode` | haunted theme, midnight switch, flashlight, ghosts, eyes, blinking portraits, haunted sound, secret |
+| `scene-backdrops` | scene picker, backdrop runtime, Mountains / Meadow / Open space, day/night, wall tint, scene sound, sound bug fix |
 
 Rules:
 - Every task lists `_Requirements: x.y_` and `Depends on:`. Do not start a task before its dependencies are done.
@@ -34,6 +35,7 @@ Rules:
 | `design-system.md` | `src/**/*.tsx`, `src/**/*.css` | tokens, type, layout, motion |
 | `three-performance.md` | `src/scene/**` | R3F performance rules |
 | `haunted-mode.md` | `src/haunted/**`, `src/sound/**` | audio opt-in, effects, budgets, storage keys, demo flags |
+| `backdrops.md` | `src/backdrop/**`, `scripts/backdrops/**` | painted style, tiling, depth factors, budgets, harness, night grading |
 | `kiro-workflow.md` | manual | this file |
 
 ## Task waves

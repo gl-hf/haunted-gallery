@@ -2,6 +2,7 @@
  * CONTRACT FILE: sound ids and the SoundManager API used everywhere.
  * Nothing may create an AudioContext before the user opts in via the sound gate.
  */
+import type { AudioSourceHint, BackdropSceneId } from '@/backdrop/contracts';
 import type { Theme } from '@/lib/theme';
 
 /** One-shot effects. */
@@ -52,5 +53,15 @@ export interface SoundApi {
   duck(on: boolean): void;
   /** Crossfade ambient layers to the theme's set (light: music+room+wind, haunted: drone+wind). */
   setTheme(theme: Theme): void;
+  /**
+   * Scene soundscape matching the backdrop (null = none). Works before enable (remembered); crossfades over 2.5 s.
+   * While a scene plays, room tone and the generic wind are lowered and the haunted drone sits quieter underneath.
+   */
+  setScene(scene: BackdropSceneId | null): void;
+  /**
+   * Position of the scene's positional source (waterfall, flock, planet), ~10×/s from the backdrop host.
+   * null = no source in view (treated as far away). Cheap (param ramps only); no-op while disabled or muted.
+   */
+  setSceneSource(hint: AudioSourceHint | null): void;
   subscribe(listener: () => void): () => void;
 }

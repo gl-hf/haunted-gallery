@@ -48,7 +48,8 @@ flowchart TD
   Header --> Stores
   Exp --> Stores
   AdminUI --> Actions --> PG
-  Actions --> ST
+  AdminUI -->|browser upload, admin session, storage RLS| ST
+  Actions -->|cleanup of replaced/deleted objects| ST
   Proxy --> Auth
   Actions --> Auth
 ```
@@ -72,40 +73,47 @@ flowchart TD
 
 ### Admin upload sequence
 
+The browser uploads the images itself with the admin's cookie session (storage RLS allows writes to the `artworks`
+bucket only when `is_admin()`), so image bytes never pass through a server action or Vercel's request-body limit.
+The server action receives URLs and dimensions only, re-checks the session, validates and writes the row.
+
 ```mermaid
 sequenceDiagram
   actor A as Admin
   participant F as ArtworkForm (client)
   participant W as resizeToWebp (canvas)
+  participant St as Storage artworks (RLS)
   participant SA as saveArtwork (server action)
   participant Au as Supabase Auth
-  participant St as Storage artworks
   participant DB as Postgres (RLS)
   A->>F: pick image (+ optional blink)
   F->>W: createImageBitmap(file)
   W-->>F: detail.webp 2048px, thumb.webp 512px (+ blink 512px)
   F->>F: check MIME, decode ok, total ≤ 4 MB
   A->>F: submit
-  F->>SA: FormData(fields, files)
-  SA->>Au: getUser() from cookies
-  Au-->>SA: user
-  SA->>DB: select is_admin()
-  SA->>SA: artworkInputSchema.safeParse(fields)
-  alt invalid / not admin
-    SA-->>F: { ok:false, fieldErrors | message }
-  else valid
-    SA->>St: upload <id>/<slug>-2048.webp, -512.webp, -blink.webp
-    SA->>DB: insert/update artworks row (urls, width, height)
-    alt failure
-      SA->>St: remove files uploaded in this request
-      SA-->>F: { ok:false, message }
-    else success
-      SA->>St: remove replaced objects (edit only)
-      SA->>SA: revalidatePath('/', 'layout')
-      SA-->>F: { ok:true } → redirect to list
+  F->>St: upload <series-slug>/<slug>-<ts>.webp, -thumb.webp, -blink.webp (browser client, admin session)
+  alt an upload fails
+    F->>St: remove objects already uploaded in this submit
+    F-->>A: error message
+  else uploaded
+    F->>SA: FormData(fields, imageUrl, thumbUrl, blinkUrl, width, height)
+    SA->>Au: getUser() from cookies
+    SA->>DB: select is_admin()
+    SA->>SA: parseArtworkForm (artworkInputSchema, URLs must be in the bucket or already on the row)
+    alt session expired / not admin / invalid / DB error
+      SA-->>F: { ok:false, message, fieldErrors? }
+      F->>St: remove objects uploaded in this submit
+    else valid
+      SA->>DB: insert/update artworks row (urls, width, height)
+      SA->>St: remove replaced objects (edit only, after the row update)
+      SA->>SA: revalidatePath(public routes + /admin)
+      SA-->>F: redirect /admin/artworks?series=<id>&saved=<slug>
     end
   end
 ```
+
+The client rolls back only on a failed upload or an explicit `{ ok:false }` from the action (validation or database
+failure). If the call to the action fails in transit, the row may already be saved, so the objects are left in place.
 
 ## Data model
 
@@ -162,8 +170,9 @@ RLS (all three tables enabled):
 | `admins` | `authenticated` using `user_id = auth.uid()` | none (managed in SQL editor) |
 
 Storage: bucket `artworks` (`public = true`, so public URLs need no signed links). Policies on `storage.objects`:
-insert/update/delete for `authenticated` where `bucket_id = 'artworks' and public.is_admin()`. Object keys:
-`<artwork-id>/<slug>-2048.webp`, `-512.webp`, `-blink.webp`.
+insert/update/delete for `authenticated` where `bucket_id = 'artworks' and public.is_admin()`. Object keys
+(`artworkObjectKeys` in `src/lib/admin/storage.ts`): `<series-slug>/<slug>-<timestamp>.webp` (2048px),
+`-thumb.webp` (512px), `-blink.webp`; seed images live under `seed/`.
 
 Mapping: `image_url → imageUrl`, `thumb_url → thumbUrl`, `blink_url → blinkUrl`, `sort_order → sortOrder`,
 `is_secret → isSecret`, `series_id → seriesId`. Rows pass through `artworkSchema` / `seriesSchema` before use.
@@ -180,10 +189,10 @@ Mapping: `image_url → imageUrl`, `thumb_url → thumbUrl`, `blink_url → blin
 | Search index served by a cached route handler, fetched on first open | Keeps the index out of every page payload; works with both adapters. |
 | View state in `?view=list` | Shareable, server-renderable, back button works. |
 | Client-side WebP resize (2048 + 512) before upload | Free tier storage/bandwidth stay small; no server image processing (sharp stays a dev/script dependency); 512px thumbs double as 3D textures. |
-| Upload through the server action (body limit 8 MB in `next.config.ts`, client caps payload at 4 MB for Vercel's 4.5 MB request limit) | One place for auth + zod validation + row write; files and row succeed or are rolled back together. |
+| Browser uploads straight to Storage with the admin session; the server action validates and writes the row (client caps the encoded payload at 4 MB) | Image bytes skip the server action and Vercel's 4.5 MB request-body limit. Storage RLS (`is_admin()`) guards the upload; the action re-checks the session, validates with zod and accepts only bucket URLs. The client removes its uploads when the action reports a validation or database failure. |
 | Pre-sized images rendered with `<img>`/`next/image unoptimized` | Avoids Vercel image-optimisation quota; sizes are already right. |
 | RLS public read of all rows, secret filtering in adapters | The secret work is an easter egg, not confidential data (see `haunted-mode` design); keeps `getSecretArtwork()` working with the anon key. |
-| `proxy.ts` only refreshes the session and redirects; server actions re-check `is_admin()` | Proxy is an optimisation, RLS and action checks are the security boundary. |
+| `proxy.ts` only refreshes the session (`getClaims()`, verified locally against the asymmetric signing keys) and redirects page requests; server-action POSTs pass through; server code re-checks with `getUser()` + `is_admin()` | Proxy is an optimisation, RLS and action checks are the security boundary. Letting actions through means an expired session returns a message to the form instead of a redirect that discards the input. |
 
 No dependencies beyond those already in `package.json` are required by this spec.
 
@@ -196,7 +205,13 @@ No dependencies beyond those already in `package.json` are required by this spec
 - Admin action result type `{ ok: true } | { ok: false; message: string; fieldErrors?: Record<string, string[]> }`.
   Postgres `23505` (unique) maps to "Slug already in use". Other errors map to a generic message; details go to
   `console.error` on the server without tokens.
-- Upload rollback: keys uploaded in the request are tracked and removed on any later failure.
+- Upload rollback (client): keys uploaded in the submit are tracked and removed if a later upload fails or the action
+  returns `{ ok:false }`.
+- Expired session during a save: the action returns "Your session expired. Sign in again in another tab, then save."
+  and the form keeps its input.
+- Successful save/delete redirects to the list with `?saved=<slug>` or `?deleted=series|artwork`; the list re-validates
+  the value (slug characters, at most 80) and shows a `role="status"` line (`FlashNotice`).
+- Secret work: `saveArtwork` rejects a second secret work with a field error on `isSecret`.
 - Search fetch failure → palette shows "Search is unavailable" and retries on next open.
 
 ## Testing strategy

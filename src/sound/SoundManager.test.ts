@@ -1,6 +1,8 @@
 import fc from 'fast-check';
 import { MUTED_KEY, SOUND_PREF_KEY, SoundManager } from './SoundManager';
+import { SCENE_BUS_GAIN, SCENE_REVERB_DECAY_S } from './engine';
 import { RateLimiter, themeSet } from './layers';
+import { SCENE_CROSSFADE_S } from './scenes/policy';
 import { fakeRegistry, fakeTransport, type FakeNode } from './testing/fakeTone';
 
 const h = vi.hoisted(() => ({ toneFactory: vi.fn() }));
@@ -394,5 +396,155 @@ describe('resumeFromGesture (sound survives a reload)', () => {
     expect(localStorage.getItem(SOUND_PREF_KEY)).toBe('off');
     m.resumeFromGesture('light');
     expect(m.enabled).toBe(false);
+  });
+});
+
+describe('scene soundscapes', () => {
+  const sceneBus = (): FakeNode => {
+    const master = masterGain();
+    const bus = fakeRegistry.ofKind('Gain').find((g) => g.args[0] === SCENE_BUS_GAIN && g.connections.includes(master));
+    if (!bus) throw new Error('scene bus not built');
+    return bus;
+  };
+  /** per-scene level gains, in creation order */
+  const sceneMixes = () => {
+    const bus = sceneBus();
+    return fakeRegistry.ofKind('Gain').filter((g) => g.connections.includes(bus));
+  };
+  const sceneReverbs = () => fakeRegistry.ofKind('Reverb').filter((r) => r.options.decay === SCENE_REVERB_DECAY_S);
+  const sawtooths = () => fakeRegistry.ofKind('Oscillator').filter((o) => o.options.type === 'sawtooth').length;
+  const sceneManager = () => new SoundManager({ now: () => clock, random: () => 0 });
+
+  it('remembers setScene before enable and fades the scene in on enable', async () => {
+    const m = sceneManager();
+    m.setScene('mountains');
+    expect(fakeRegistry.nodes).toHaveLength(0);
+    expect(h.toneFactory).not.toHaveBeenCalled();
+    await m.enable('light');
+    const [mix] = sceneMixes();
+    expect(mix.gain.callsOf('rampTo').at(-1)).toEqual([1, SCENE_CROSSFADE_S]);
+    expect(m.debug()?.scene).toMatchObject({ id: 'mountains', night: false, fading: 0 });
+    expect(sceneReverbs()).toHaveLength(1);
+    // the scene bed replaces room tone and light wind (lowered), the music pad stays
+    const t = m.layerTargets();
+    expect(t.room).toBeLessThan(0.5);
+    expect(t['wind:light']).toBeLessThan(0.5);
+    expect(t['music:light']).toBe(1);
+  });
+
+  it('crossfades over 2.5 s, builds the new scene and disposes the old one after the fade', async () => {
+    const m = sceneManager();
+    m.setScene('mountains');
+    await m.enable('light');
+    m.setScene('space');
+    const [oldMix, newMix] = sceneMixes();
+    expect(oldMix.gain.callsOf('rampTo').at(-1)).toEqual([0, 2.5]);
+    expect(newMix.gain.callsOf('rampTo').at(-1)).toEqual([1, 2.5]);
+    expect(m.debug()?.scene).toMatchObject({ id: 'space', fading: 1 });
+    expect(oldMix.disposed).toBe(false);
+    vi.advanceTimersByTime(2500);
+    expect(oldMix.disposed).toBe(false);
+    vi.advanceTimersByTime(400);
+    expect(oldMix.disposed).toBe(true);
+    expect(newMix.disposed).toBe(false);
+    expect(m.debug()?.scene.fading).toBe(0);
+    expect(sceneReverbs()).toHaveLength(1); // one shared reverb
+  });
+
+  it('setScene(null) fades the scene out and restores room tone and wind', async () => {
+    const m = sceneManager();
+    m.setScene('meadow');
+    await m.enable('light');
+    m.setScene(null);
+    const [mix] = sceneMixes();
+    expect(mix.gain.callsOf('rampTo').at(-1)).toEqual([0, 2.5]);
+    expect(m.layerTargets().room).toBe(1);
+    vi.advanceTimersByTime(3000);
+    expect(mix.disposed).toBe(true);
+  });
+
+  it('haunted theme switches the scene to its night variant; the drone stays, quieter', async () => {
+    const m = sceneManager();
+    m.setScene('mountains');
+    await m.enable('light');
+    m.setTheme('haunted');
+    expect(m.debug()?.scene.night).toBe(true);
+    const t = m.layerTargets();
+    expect(t.drone).toBeGreaterThan(0.3);
+    expect(t.drone).toBeLessThan(1);
+    // crickets (night layer) are built now
+    expect(fakeRegistry.ofKind('Oscillator').some((o) => o.options.frequency === 4650)).toBe(true);
+  });
+
+  it('setSceneSource is a no-op while disabled or muted and never creates nodes', async () => {
+    const m = sceneManager();
+    m.setScene('mountains');
+    m.setSceneSource({ pan: 0.3, proximity: 0.9 });
+    expect(fakeRegistry.nodes).toHaveLength(0);
+    await m.enable('light');
+    const count = fakeRegistry.nodes.length;
+    const rampedPanners = () =>
+      fakeRegistry.ofKind('Panner').filter((p) => p.pan.callsOf('rampTo').some(([v]) => v === 0.3)).length;
+    m.setMuted(true);
+    m.setSceneSource({ pan: 0.3, proximity: 0.9 });
+    expect(rampedPanners()).toBe(0);
+    m.setMuted(false);
+    for (let i = 0; i < 30; i++) m.setSceneSource({ pan: 0.3, proximity: i / 30 });
+    expect(rampedPanners()).toBe(1);
+    expect(fakeRegistry.nodes.length).toBe(count);
+    expect(m.debug()?.scene.pan).toBeCloseTo(0.3);
+  });
+
+  it('schedules one-shots every 8–30 s with setTimeout, paused while muted / hidden / disabled', async () => {
+    const m = sceneManager(); // random → 0: every 8 s, first weighted shot (eagle by day)
+    m.setScene('mountains');
+    await m.enable('light');
+    const base = sawtooths();
+    vi.advanceTimersByTime(7999);
+    expect(sawtooths()).toBe(base);
+    vi.advanceTimersByTime(1);
+    expect(m.debug()?.scene.lastShot).toBe('eagle');
+    const afterFirst = sawtooths();
+    expect(afterFirst).toBeGreaterThan(base);
+
+    m.setMuted(true);
+    expect(m.debug()?.oneShots).toBe(false);
+    vi.advanceTimersByTime(60_000);
+    expect(sawtooths()).toBe(afterFirst);
+    m.setMuted(false);
+    m.setPaused(true);
+    vi.advanceTimersByTime(60_000);
+    expect(sawtooths()).toBe(afterFirst);
+    m.setPaused(false);
+    vi.advanceTimersByTime(8000);
+    expect(sawtooths()).toBeGreaterThan(afterFirst);
+    expect(fakeTransport.start).toHaveBeenCalled(); // Transport untouched by the scheduler
+
+    m.disable();
+    const settled = sawtooths();
+    vi.advanceTimersByTime(60_000);
+    expect(sawtooths()).toBe(settled);
+  });
+
+  it('disposes every scene node (active, fading, reverb) on disable', async () => {
+    const m = sceneManager();
+    m.setScene('meadow');
+    await m.enable('haunted');
+    vi.advanceTimersByTime(8000); // a one-shot
+    m.setScene('space');
+    m.setSceneSource({ pan: -0.5, proximity: 0.5 });
+    m.disable();
+    vi.advanceTimersByTime(5000);
+    expect(fakeRegistry.nodes.filter((n) => !n.disposed).map((n) => n.kind)).toEqual([]);
+  });
+
+  it('debug() exposes the scene bus level and meter', async () => {
+    const m = sceneManager();
+    m.setScene('space');
+    await m.enable('light');
+    const d = m.debug()!;
+    expect(d.buses.scene).toBe(SCENE_BUS_GAIN);
+    expect(d.meters.scene).toBe(-Infinity);
+    expect(fakeRegistry.ofKind('Meter')).toHaveLength(5);
   });
 });

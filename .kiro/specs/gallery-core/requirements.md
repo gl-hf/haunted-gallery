@@ -18,8 +18,9 @@ the demo without any backend.
 1.1 THE SYSTEM SHALL model content as `Series` (id, slug, title, overline, year, description, sortOrder) and `Artwork`
 (id, seriesId, slug, title, description, author, year, tags, imageUrl, thumbUrl, blinkUrl, width, height, sortOrder,
 isSecret) exactly as declared in `src/lib/data/types.ts`.
-1.2 WHEN `NEXT_PUBLIC_SUPABASE_URL` or `NEXT_PUBLIC_SUPABASE_ANON_KEY` is missing THE SYSTEM SHALL serve all public pages
-from the static adapter backed by `seed/seed.json`.
+1.2 WHEN `NEXT_PUBLIC_SUPABASE_URL` is missing, or neither `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (preferred) nor the
+legacy `NEXT_PUBLIC_SUPABASE_ANON_KEY` is set, THE SYSTEM SHALL serve all public pages from the static adapter backed by
+`seed/seed.json`.
 1.3 WHEN the static adapter loads the seed THE SYSTEM SHALL validate it with `seedSchema` and fail the build with the
 offending path IF validation fails.
 1.4 THE SYSTEM SHALL ship three seed series (`kiro-2025-first-haunting`, `kiroween-2025-night-of-specs`,
@@ -147,12 +148,15 @@ hints (without spoiling the ghost hunt), credits and the Kiro features used.
 
 11.1 THE SYSTEM SHALL serve `/admin/login` with email + password sign-in through Supabase Auth.
 11.2 WHEN an unauthenticated request targets `/admin/*` (except `/admin/login`) THE SYSTEM SHALL redirect it to
-`/admin/login` in `src/proxy.ts`, which also refreshes the session cookies.
+`/admin/login` in `src/proxy.ts`, which also refreshes the session cookies. Server-action POSTs (`next-action` header)
+are not redirected; their cookies are still refreshed and the action re-checks the session (11.7).
 11.3 IF the signed-in user is not in `admins` THEN THE SYSTEM SHALL show "This account is not an admin" and no CRUD UI.
 11.4 IF Supabase is not configured THEN THE SYSTEM SHALL show a static-mode notice on `/admin` explaining how to configure
 it and SHALL NOT offer write actions.
 11.5 WHEN the admin signs out THE SYSTEM SHALL clear the session and redirect to `/admin/login`.
 11.6 THE SYSTEM SHALL render admin pages without 3D, without the entry gate and without haunted effects, using the same tokens and type.
+11.7 IF the session has expired WHEN an admin form is submitted THEN THE SYSTEM SHALL keep the form input and show
+"Your session expired. Sign in again in another tab, then save." instead of redirecting.
 
 ## 12. Admin — series CRUD
 
@@ -178,13 +182,19 @@ long edge) and thumbnail (512px long edge), never upscaling, and SHALL preview t
 13.4 WHEN the admin picks a blink image THE SYSTEM SHALL encode it as a 512px WebP with the main image's aspect ratio.
 13.5 IF the file is not an image, fails to decode, or the encoded payload exceeds 4 MB THEN THE SYSTEM SHALL show an error
 and not submit.
-13.6 WHEN an artwork form is submitted THE SYSTEM SHALL, in a server action, verify the admin session, validate fields
-with `artworkInputSchema`, upload the files to the `artworks` bucket, store width/height of the detail image and save
-the row.
-13.7 IF any upload or insert fails THEN THE SYSTEM SHALL remove files uploaded in that request and return an error
-message without stack traces.
+13.6 WHEN an artwork form is submitted THE SYSTEM SHALL upload the encoded files from the browser with the admin's
+session to the `artworks` bucket (storage RLS allows writes only for `is_admin()`), then send only the public URLs and
+the detail image's width/height to a server action, which SHALL verify the admin session, validate fields with
+`artworkInputSchema`, accept only image URLs inside the gallery bucket (or the row's existing URLs) and save the row.
+13.7 IF an upload fails THEN THE SYSTEM SHALL remove the files already uploaded in that submit; IF the server action
+returns a validation or database failure THEN the form SHALL remove the files it uploaded for that submit. Errors SHALL
+be shown as messages without stack traces.
 13.8 WHEN an edit replaces an image THE SYSTEM SHALL delete the previous storage objects after the row update succeeds.
 13.9 WHEN any admin write succeeds THE SYSTEM SHALL revalidate affected public routes so changes appear without redeploy.
+13.10 IF the admin marks a work as secret while another work is already secret THEN THE SYSTEM SHALL reject the save
+with a field error on the secret checkbox naming the current secret work.
+13.11 WHEN a series or artwork save or delete succeeds THE SYSTEM SHALL return to the list and show a one-line status
+(`SAVED — <SLUG>`, `SERIES DELETED`, `ARTWORK DELETED`) built only from validated slug characters.
 
 ## 14. Deploy and configuration
 

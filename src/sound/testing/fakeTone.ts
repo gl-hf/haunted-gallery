@@ -85,7 +85,14 @@ export class FakeNode {
   depth = new FakeParam(0);
   wet = new FakeParam(1);
   amplitude = new FakeParam(1);
+  modulationIndex = new FakeParam(1);
+  harmonicity = new FakeParam(1);
   readonly context = {};
+  /** Meter reading (dBFS); tests may overwrite it. */
+  meterValue = -Infinity;
+  getValue() {
+    return this.meterValue;
+  }
 
   constructor(kind: string, args: unknown[]) {
     this.kind = kind;
@@ -179,7 +186,9 @@ const KINDS = [
   'Panner',
   'Noise',
   'Oscillator',
+  'FMOscillator',
   'LFO',
+  'Meter',
   'Tremolo',
   'Chorus',
   'Reverb',
