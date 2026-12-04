@@ -64,7 +64,7 @@ All hooks are defined in `.kiro/hooks/haunted-gallery.json` (schema `v1`). Comma
 | `lint-on-save` | PostFileSave `\.(ts|tsx|mjs)$` | `node scripts/hooks/lint-file.mjs` → `eslint --fix` on the saved file, problems go back to the agent |
 | `token-guard` | PostFileSave `src/**/*.{tsx,ts,css}` | `node scripts/hooks/token-guard.mjs` → flags raw hex/rgb outside `tokens.css` |
 | `motion-and-sound-review` | PostFileSave `src/(scene|haunted|sound)/` | agent prompt: re-check reduced motion, sound opt-in, frame budgets, tokens |
-| `test-after-task` | PostTaskExecution | `node scripts/hooks/run-checks.mjs test` (vitest) |
+| `test-after-task` | PostTaskExec | `node scripts/hooks/run-checks.mjs test` (vitest) |
 | `typecheck-on-stop` | Stop | `node scripts/hooks/run-checks.mjs typecheck` (`tsc --noEmit`) |
 
 - From a terminal: `node scripts/hooks/token-guard.mjs --all`, `node scripts/hooks/lint-file.mjs src/lib/theme.ts`,

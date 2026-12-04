@@ -30,7 +30,7 @@
     {
       "name": "test-after-task",
       "description": "Runs the unit + property test suite after each spec task completes.",
-      "trigger": "PostTaskExecution",
+      "trigger": "PostTaskExec",
       "action": { "type": "command", "command": "node scripts/hooks/run-checks.mjs test" },
       "timeout": 300
     },
