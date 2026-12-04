@@ -1,0 +1,45 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "lint-on-save",
+      "description": "Runs eslint --fix on every TypeScript file the agent saves and feeds remaining problems back.",
+      "trigger": "PostFileSave",
+      "matcher": "\\.(ts|tsx|mjs)$",
+      "action": { "type": "command", "command": "node scripts/hooks/lint-file.mjs" },
+      "timeout": 90
+    },
+    {
+      "name": "token-guard",
+      "description": "Design-system guard: flags raw hex/rgb colours in src/ outside src/styles/tokens.css.",
+      "trigger": "PostFileSave",
+      "matcher": "src[\\\\/].*\\.(tsx|ts|css)$",
+      "action": { "type": "command", "command": "node scripts/hooks/token-guard.mjs" },
+      "timeout": 30
+    },
+    {
+      "name": "motion-and-sound-review",
+      "description": "After edits to scenes, haunted effects or sound, the agent re-checks reduced-motion handling, sound opt-in and frame budgets.",
+      "trigger": "PostFileSave",
+      "matcher": "src[\\\\/](scene|haunted|sound)[\\\\/]",
+      "action": {
+        "type": "agent",
+        "prompt": "You just edited a scene, haunted-mode or sound file. Before moving on, verify against .kiro/steering/haunted-mode.md and .kiro/steering/three-performance.md: (1) prefers-reduced-motion disables camera flights, particles, sway and ghost fleeing while keeping crossfades; (2) nothing imports 'tone' or creates an AudioContext outside sound.enable() in a user gesture, and play/setLayer are no-ops while muted; (3) no allocations or React setState inside useFrame/rAF; (4) colours come from tokens. Fix any violation you find, then continue."
+      }
+    },
+    {
+      "name": "test-after-task",
+      "description": "Runs the unit + property test suite after each spec task completes.",
+      "trigger": "PostTaskExecution",
+      "action": { "type": "command", "command": "node scripts/hooks/run-checks.mjs test" },
+      "timeout": 300
+    },
+    {
+      "name": "typecheck-on-stop",
+      "description": "Type-checks the project when the agent finishes its turn so type errors never pile up.",
+      "trigger": "Stop",
+      "action": { "type": "command", "command": "node scripts/hooks/run-checks.mjs typecheck" },
+      "timeout": 180
+    }
+  ]
+}
