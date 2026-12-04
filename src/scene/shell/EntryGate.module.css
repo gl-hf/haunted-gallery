@@ -1,0 +1,247 @@
+/* EntryGate: preloader + sound gate. Colours only via tokens. */
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2000; /* above header, search palette and haunted overlay */
+  display: grid;
+  place-items: center;
+  background: var(--preloader-bg);
+  color: var(--fg);
+  transition: background-color var(--gate-leave, 600ms) var(--ease-out);
+  overscroll-behavior: contain;
+}
+
+/* Inline boot script marks returning visitors before first paint. */
+:global(html[data-gate='skip']) .overlay {
+  display: none;
+}
+
+.overlay.leaving {
+  background-color: transparent;
+  pointer-events: none;
+  animation: overlayOut var(--gate-leave, 600ms) var(--ease-out) forwards;
+}
+
+@keyframes overlayOut {
+  0% {
+    opacity: 1;
+  }
+  45% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---------- preloader ---------- */
+
+.preloader {
+  grid-area: 1 / 1;
+  display: grid;
+  place-items: center;
+  animation: fadeIn var(--dur) var(--ease-out) both;
+}
+
+.glyphs {
+  position: relative;
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1;
+  letter-spacing: 0.2em;
+  /* letter-spacing adds trailing space; compensate so the line stays optically centred */
+  margin-right: -0.2em;
+  white-space: pre;
+  color: var(--preloader-fg);
+  text-shadow:
+    0 0 4px var(--preloader-fg),
+    0 0 12px var(--preloader-fringe-b);
+  user-select: none;
+}
+
+.glyphs::before,
+.glyphs::after {
+  content: attr(data-text);
+  position: absolute;
+  inset: 0;
+  mix-blend-mode: screen;
+  text-shadow: none;
+  pointer-events: none;
+}
+
+.glyphs::before {
+  color: var(--preloader-fringe-a);
+  transform: translateX(-1px);
+}
+
+.glyphs::after {
+  color: var(--preloader-fringe-b);
+  transform: translateX(1px);
+}
+
+/* ---------- sound gate ---------- */
+
+.gate {
+  grid-area: 1 / 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  max-width: 520px;
+  padding: 0 var(--pad-x);
+  text-align: center;
+  animation: fadeIn var(--dur-slow) var(--ease-out) both;
+}
+
+.leaving .gate {
+  animation: fadeOut calc(var(--gate-leave, 600ms) * 0.4) var(--ease-out) forwards;
+}
+
+.overline {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--fs-mono);
+  letter-spacing: var(--ls-mono);
+  text-transform: uppercase;
+}
+
+.title {
+  margin: 0;
+  max-width: 470px;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: var(--fs-d-md);
+  line-height: var(--lh-display);
+  text-transform: uppercase;
+}
+
+.lede {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.button {
+  min-width: 190px;
+  height: var(--round-btn);
+  padding: 0 22px;
+  border-radius: var(--r-pill);
+  border: var(--bw-pill) solid var(--border-strong);
+  font-family: var(--font-mono);
+  font-size: var(--fs-mono-link);
+  letter-spacing: var(--ls-toggle);
+  text-transform: uppercase;
+  cursor: pointer;
+  transition:
+    opacity var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.button:disabled {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+.inverse {
+  background: var(--inverse-bg);
+  color: var(--inverse-fg);
+}
+
+.inverse:hover:not(:disabled) {
+  opacity: 0.85;
+}
+
+.outline {
+  background: transparent;
+  color: var(--fg);
+}
+
+.outline:hover:not(:disabled) {
+  background: var(--inverse-bg);
+  color: var(--inverse-fg);
+}
+
+/* ---------- exit hairline: the glyph line expands into a 1px line that sweeps up and away ---------- */
+
+.hairline {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 100%;
+  height: var(--bw-hair);
+  background: var(--preloader-fg);
+  box-shadow: 0 0 8px var(--preloader-fringe-a);
+  transform: scaleX(0);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.leaving .hairline {
+  animation: hairline var(--gate-leave, 600ms) var(--ease-out) forwards;
+}
+
+@keyframes hairline {
+  0% {
+    transform: translateY(0) scaleX(0.08);
+    opacity: 1;
+  }
+  45% {
+    transform: translateY(0) scaleX(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-50vh) scaleX(1);
+    opacity: 0;
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes fadeOut {
+  to {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .leaving .hairline {
+    animation: none;
+  }
+}
+
+:global([data-motion='reduced']) .leaving .hairline {
+  animation: none;
+}

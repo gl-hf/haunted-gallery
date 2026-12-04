@@ -1,0 +1,212 @@
+/* Hall overlay. Colours only via tokens. Only controls take pointer events. */
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+
+/* ---- centred series block ---- */
+.center {
+  position: absolute;
+  left: 50%;
+  bottom: var(--overlay-bottom);
+  width: min(470px, calc(100% - 2 * var(--pad-x)));
+  transform: translateX(-50%);
+  display: grid;
+  transition: bottom var(--dur) var(--ease-out);
+}
+
+/* The ghost counter sits bottom-centre in haunted mode: lift the block above it. */
+[data-theme='haunted'] .center {
+  bottom: calc(var(--overlay-bottom) + 46px);
+}
+
+.block {
+  grid-area: 1 / 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.blockIn {
+  animation: blockIn var(--dur-slow) var(--ease-out) both;
+}
+
+.blockOut {
+  animation: blockOut var(--dur-slow) var(--ease-out) both;
+}
+
+@keyframes blockIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+    filter: blur(3px);
+  }
+}
+
+@keyframes blockOut {
+  to {
+    opacity: 0;
+    transform: translateY(-6px);
+    filter: blur(3px);
+  }
+}
+
+[data-motion='reduced'] .blockIn {
+  animation-name: fadeIn;
+}
+
+[data-motion='reduced'] .blockOut {
+  animation-name: fadeOut;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes fadeOut {
+  to {
+    opacity: 0;
+  }
+}
+
+.overline {
+  margin: 0 0 12px;
+  color: var(--muted);
+}
+
+.title {
+  margin: 0;
+  max-width: 470px;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: var(--fs-d-md);
+  line-height: var(--lh-display);
+  letter-spacing: 0.005em;
+  text-transform: uppercase;
+  text-wrap: balance;
+  color: var(--fg);
+}
+
+.enter {
+  margin-top: 16px;
+}
+
+/* Static copy of the link inside the outgoing (aria-hidden) block. */
+.enterGhost {
+  margin-top: 16px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-mono-link);
+  letter-spacing: var(--ls-toggle);
+  text-transform: uppercase;
+  line-height: 1.4;
+  color: var(--fg);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-thickness: 1px;
+}
+
+.control {
+  pointer-events: auto;
+}
+
+.control:focus-visible,
+.paintingLink:focus-visible {
+  outline: 1px solid var(--focus);
+  outline-offset: 3px;
+}
+
+/* ---- bottom left / right ---- */
+.left {
+  position: absolute;
+  left: var(--pad-x);
+  bottom: var(--overlay-bottom);
+}
+
+.right {
+  position: absolute;
+  right: var(--pad-x);
+  bottom: var(--overlay-bottom);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.buttons {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.hint {
+  text-align: right;
+}
+
+/* ---- keyboard / screen-reader list of every painting ---- */
+.paintings ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.paintingLink:not(:focus-visible) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.paintingLink:focus-visible {
+  position: absolute;
+  top: calc(var(--toggle-top) + var(--toggle-h) + 18px);
+  left: var(--pad-x);
+  max-width: calc(100% - 2 * var(--pad-x));
+  padding: 7px 12px;
+  border: var(--bw-hair) solid var(--border-strong);
+  border-radius: var(--r-pill);
+  background: var(--btn-ghost-bg);
+  color: var(--fg);
+  font-family: var(--font-mono);
+  font-size: var(--fs-mono);
+  letter-spacing: var(--ls-toggle);
+  text-transform: uppercase;
+  text-decoration: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: auto;
+}
+
+@media (max-width: 760px) {
+  .center {
+    bottom: calc(var(--overlay-bottom) + 70px);
+  }
+
+  [data-theme='haunted'] .center {
+    bottom: calc(var(--overlay-bottom) + 110px);
+  }
+
+  .left {
+    left: 16px;
+  }
+
+  .right {
+    right: 16px;
+  }
+
+  .hint {
+    display: none;
+  }
+}

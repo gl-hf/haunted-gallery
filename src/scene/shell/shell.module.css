@@ -1,0 +1,30 @@
+/* Shared scene shell layout. Colours only via tokens. */
+
+.placeholder {
+  position: fixed;
+  top: var(--header-h);
+  right: 0;
+  bottom: 0;
+  left: 0;
+  background: var(--bg);
+}
+
+.contents {
+  display: contents;
+}
+
+/* Full-viewport 3D container below the header. */
+.sceneRoot {
+  position: fixed;
+  top: var(--header-h);
+  right: 0;
+  bottom: 0;
+  left: 0;
+  background: var(--bg);
+  touch-action: none;
+}
+
+.sceneRoot canvas {
+  display: block;
+  outline: none;
+}

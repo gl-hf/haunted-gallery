@@ -1,0 +1,168 @@
+/* DOM reveal. Colours only via tokens. Timings must match REVEAL_IMAGE_MS (1.6 s). */
+
+.root {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: var(--reveal-aspect);
+  overflow: hidden;
+}
+
+.img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 1;
+}
+
+/* Hidden until the sequence starts; failsafe shows it after 4 s if JS never runs. */
+.root[data-state='pending'] .img {
+  opacity: 0;
+  animation: failsafe 0s linear 4s forwards;
+}
+
+.root[data-state='playing'] .img {
+  animation: imgIn 1.6s var(--ease-out) both;
+}
+
+.grid,
+.outline,
+.flash {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.grid {
+  background-image:
+    repeating-linear-gradient(to right, var(--reveal-line) 0 1px, transparent 1px calc(100% / 6)),
+    repeating-linear-gradient(to bottom, var(--reveal-line) 0 1px, transparent 1px calc(100% / 8));
+  mix-blend-mode: normal;
+  clip-path: inset(0 0 100% 0);
+  filter: drop-shadow(0 0 3px var(--reveal-line));
+}
+
+.outline {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 0 4px var(--reveal-line));
+}
+
+.outline rect {
+  fill: none;
+  stroke: var(--reveal-line);
+  stroke-width: 1px;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+}
+
+.flash {
+  background: var(--reveal-line);
+}
+
+.root[data-state='playing'] .grid {
+  animation: gridSweep 1.6s linear both;
+}
+
+.root[data-state='playing'] .outline {
+  animation: wireFade 1.6s linear both;
+}
+
+.root[data-state='playing'] .outline rect {
+  animation: draw 0.55s var(--ease-out) both;
+}
+
+.root[data-state='playing'] .flash {
+  animation: flash 1.6s linear both;
+}
+
+/* Reduced motion: plain crossfade. */
+.reduced[data-state='playing'] .img {
+  animation: fade 300ms ease-out both;
+}
+
+@keyframes draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* 0–0.6 s sweep top-down, hold, fade out by 1.6 s */
+@keyframes gridSweep {
+  0% {
+    opacity: 0.55;
+    clip-path: inset(0 0 100% 0);
+  }
+  37.5% {
+    opacity: 0.55;
+    clip-path: inset(0 0 0 0);
+  }
+  60% {
+    opacity: 0.4;
+    clip-path: inset(0 0 0 0);
+  }
+  100% {
+    opacity: 0;
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@keyframes wireFade {
+  0% {
+    opacity: 1;
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* 0.65 s → peak 0.8 s → gone 1.05 s */
+@keyframes flash {
+  0%,
+  40.6% {
+    opacity: 0;
+  }
+  50% {
+    opacity: 0.85;
+  }
+  65.6%,
+  100% {
+    opacity: 0;
+  }
+}
+
+/* solid from 0.8 s to 1.4 s */
+@keyframes imgIn {
+  0%,
+  50% {
+    opacity: 0;
+  }
+  87.5%,
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes failsafe {
+  to {
+    opacity: 1;
+  }
+}

@@ -1,0 +1,30 @@
+/* Hall stage wrapper: fills the GALLERY stage under the header. Colours only via tokens. */
+
+.root {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  outline: none;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.root:focus-visible::after {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  z-index: 3;
+  border: 1px solid var(--focus);
+  pointer-events: none;
+}
+
+.dragging {
+  cursor: grabbing;
+}
+
+/* Reduced-motion camera cuts fade this layer in (Web Animations API). */
+.canvas {
+  position: absolute;
+  inset: 0;
+}
