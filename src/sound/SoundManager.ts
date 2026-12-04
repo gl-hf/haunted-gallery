@@ -145,8 +145,26 @@ export class SoundManager implements SoundApi {
       this.notify();
     } catch (err) {
       this.warnOnce('enable failed, staying silent', err);
+      // A later gesture may try again (`enabling` is cleared); warnOnce keeps the console quiet.
       this.teardown();
     }
+  }
+
+  /**
+   * Call from any user gesture (pointerdown / keydown). Two jobs:
+   *  - after a reload the gate is skipped (`hg:entered`), so a visitor who chose sound gets it back on
+   *    their first interaction instead of silently losing it;
+   *  - if the browser/OS suspended the AudioContext (device change, Bluetooth, long background), resume it.
+   * Never turns sound on for a visitor who chose silence or never answered.
+   */
+  resumeFromGesture(theme: Theme): void {
+    if (this._enabled) {
+      if (this.engine && !this.engine.isRunning()) {
+        void this.engine.resume().catch((err: unknown) => this.warnOnce('resume failed', err));
+      }
+      return;
+    }
+    if (this.preference === 'on' && !this.enabling) void this.enable(theme);
   }
 
   disable(): void {

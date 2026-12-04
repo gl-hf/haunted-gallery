@@ -6,7 +6,7 @@ import { GATE_TIMING } from './gate';
 const nav = vi.hoisted(() => ({ pathname: '/' }));
 vi.mock('next/navigation', () => ({ usePathname: () => nav.pathname }));
 
-const soundMock = vi.hoisted(() => ({ enable: vi.fn(async () => {}), play: vi.fn() }));
+const soundMock = vi.hoisted(() => ({ enable: vi.fn(async () => {}), disable: vi.fn(), play: vi.fn() }));
 vi.mock('@/sound', () => ({ sound: soundMock }));
 
 import { EntryGate } from './EntryGate';
@@ -86,6 +86,7 @@ describe('EntryGate', () => {
     expect(useSceneStore.getState().phase).toBe('entered');
     expect(sessionStorage.getItem('hg:entered')).toBe('1');
     expect(soundMock.enable).not.toHaveBeenCalled();
+    expect(soundMock.disable).toHaveBeenCalled(); // records 'off' so a reload does not bring sound back
     expect(screen.getByTestId('entry-gate')).toHaveAttribute('data-mode', 'leaving');
     await act(async () => {
       vi.advanceTimersByTime(GATE_TIMING.leaveMs + 10);

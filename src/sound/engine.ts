@@ -17,6 +17,8 @@ export const DUCK_DB = -9;
 export const DUCK_IN_S = 0.3;
 export const DUCK_OUT_S = 0.8;
 export const MUSIC_BPM = 60;
+export const MUSIC_BUS_GAIN = 2.2;
+export const AMBIENT_BUS_GAIN = 2.5;
 
 export interface EngineInit {
   /** initial master gain (0 when muted/paused) */
@@ -29,6 +31,10 @@ export interface Engine {
   setLayer(key: LayerKey, level: number, seconds: number): void;
   setMaster(gain: number, seconds: number): void;
   setDuck(on: boolean): void;
+  /** true while the AudioContext is actually producing sound. */
+  isRunning(): boolean;
+  /** Resume a context the browser suspended (device change, OS audio interruption). Call from a gesture. */
+  resume(): Promise<void>;
   /** Fade out quickly, then dispose every node. */
   dispose(): void;
 }
@@ -40,8 +46,10 @@ export function createEngine(Tone: ToneModule, init: EngineInit): Engine {
   const master = new Tone.Gain(init.master).connect(limiter);
   const duck = new Tone.Volume(init.ducked ? DUCK_DB : 0).connect(master);
   const buses: Record<Bus, ToneNS.Gain> = {
-    music: new Tone.Gain(0.9).connect(duck),
-    ambient: new Tone.Gain(1).connect(master),
+    // Beds measured at about −43 dBFS on the first pass, too quiet to hear on laptop speakers; +8 dB here.
+    // The limiter (−1 dB) still guards the peaks of the one-shots on top.
+    music: new Tone.Gain(MUSIC_BUS_GAIN).connect(duck),
+    ambient: new Tone.Gain(AMBIENT_BUS_GAIN).connect(master),
     sfx: new Tone.Gain(0.9).connect(master),
   };
 
@@ -78,6 +86,13 @@ export function createEngine(Tone: ToneModule, init: EngineInit): Engine {
     },
     setDuck(on) {
       if (!disposed) duck.volume.rampTo(on ? DUCK_DB : 0, on ? DUCK_IN_S : DUCK_OUT_S);
+    },
+    isRunning() {
+      return !disposed && Tone.getContext().state === 'running';
+    },
+    async resume() {
+      if (disposed || Tone.getContext().state === 'running') return;
+      await Tone.start();
     },
     dispose() {
       if (disposed) return;

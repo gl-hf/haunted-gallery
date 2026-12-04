@@ -23,10 +23,17 @@ export function SoundBridge() {
     onVisibility();
     document.addEventListener('visibilitychange', onVisibility);
 
+    // Every gesture is a chance to restore sound after a reload or resume a suspended AudioContext.
+    // Cheap when sound is already running (one property check).
+    const onGesture = () => sound.resumeFromGesture(useThemeStore.getState().theme);
+    const gestureEvents = ['pointerdown', 'keydown', 'touchend'] as const;
+    for (const ev of gestureEvents) window.addEventListener(ev, onGesture, { capture: true, passive: true });
+
     return () => {
       unsubscribeTheme();
       unsubscribeScene();
       document.removeEventListener('visibilitychange', onVisibility);
+      for (const ev of gestureEvents) window.removeEventListener(ev, onGesture, { capture: true });
       sound.setPaused(false);
     };
   }, []);

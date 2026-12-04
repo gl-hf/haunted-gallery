@@ -356,3 +356,43 @@ describe('RateLimiter', () => {
     );
   });
 });
+
+describe('resumeFromGesture (sound survives a reload)', () => {
+  it('re-enables on the first gesture when the visitor chose sound before', async () => {
+    localStorage.setItem(SOUND_PREF_KEY, 'on');
+    const m = makeManager();
+    expect(m.enabled).toBe(false);
+    m.resumeFromGesture('haunted');
+    await vi.waitFor(() => expect(m.enabled).toBe(true));
+    expect(m.currentTheme).toBe('haunted');
+  });
+
+  it('never turns sound on for a visitor who chose silence or never answered', async () => {
+    const fresh = makeManager();
+    fresh.resumeFromGesture('light');
+    localStorage.setItem(SOUND_PREF_KEY, 'off');
+    const silent = makeManager();
+    silent.resumeFromGesture('light');
+    await Promise.resolve();
+    expect(fresh.enabled).toBe(false);
+    expect(silent.enabled).toBe(false);
+    expect(h.toneFactory).not.toHaveBeenCalled();
+  });
+
+  it('is a cheap no-op while sound is running', async () => {
+    const m = await enabledManager();
+    const tone = await loadTone();
+    const starts = vi.mocked(tone.start).mock.calls.length;
+    m.resumeFromGesture('light');
+    await Promise.resolve();
+    expect(vi.mocked(tone.start).mock.calls.length).toBe(starts);
+  });
+
+  it('"in silence" (disable) stores off, so a later gesture stays silent', () => {
+    const m = makeManager();
+    m.disable();
+    expect(localStorage.getItem(SOUND_PREF_KEY)).toBe('off');
+    m.resumeFromGesture('light');
+    expect(m.enabled).toBe(false);
+  });
+});

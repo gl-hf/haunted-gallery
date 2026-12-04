@@ -208,6 +208,8 @@ function SoundGate({ onEnter }: { onEnter: () => void }) {
   const inSilence = () => {
     if (busy) return;
     setBusy(true);
+    // Records 'off' so sound is not restored on the next gesture after a reload.
+    sound.disable();
     onEnter();
   };
 
