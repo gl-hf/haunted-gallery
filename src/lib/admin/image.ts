@@ -36,6 +36,17 @@ export function fitWithin(w: number, h: number, maxEdge: number): Size {
     : { width: Math.min(max, Math.max(1, Math.round(width * scale))), height: max };
 }
 
+/**
+ * True when two sizes have the same aspect ratio within `tolerance` (relative, default 1%).
+ * Used to decide whether a stored blink frame still fits a newly picked main image.
+ */
+export function sameAspect(a: Size, b: Size, tolerance = 0.01): boolean {
+  if (!(a.width > 0 && a.height > 0 && b.width > 0 && b.height > 0)) return false;
+  const ra = a.width / a.height;
+  const rb = b.width / b.height;
+  return Math.abs(ra - rb) / Math.max(ra, rb) <= tolerance;
+}
+
 /** Returns an error message for files the pipeline should not try, or null. */
 export function validateImageFile(file: { type: string; size: number }): string | null {
   if (!file.type || !file.type.startsWith('image/')) return 'Choose an image file (JPEG, PNG, WebP…).';

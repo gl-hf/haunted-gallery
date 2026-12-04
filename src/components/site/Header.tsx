@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { sound } from '@/sound';
+import { ScenePicker } from '@/backdrop/ScenePicker';
 import { GhostMark, SearchIcon } from './icons';
 import { MuteToggle } from './MuteToggle';
 import { ThemeToggle } from './ThemeToggle';
@@ -80,6 +81,7 @@ export function Header() {
           <span className={s.searchLabel}>Search</span>
           <kbd className={s.kbd}>{isMac ? '⌘ K' : 'Ctrl K'}</kbd>
         </button>
+        <ScenePicker />
         <MuteToggle />
         <ThemeToggle />
       </div>

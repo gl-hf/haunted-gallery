@@ -19,6 +19,7 @@ import { useAnimating } from '@/scene/shell/frameloop';
 import { SceneCanvas, useIsHaunted } from '@/scene/shell/SceneCanvas';
 import { sound } from '@/sound';
 import { useSceneStore } from '@/stores/scene';
+import { backdropLive, useBackdropStore } from '@/stores/backdrop';
 import {
   createRig,
   keyAction,
@@ -195,6 +196,15 @@ export function HallExperience({ series }: { series: SeriesWithWorks[] }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // The page backdrop (sky / landscape) shows above the open-roof hall while it is mounted.
+  useEffect(() => {
+    useBackdropStore.getState().setVisible(true);
+    return () => {
+      useBackdropStore.getState().setVisible(false);
+      backdropLive.pan = 0;
+    };
+  }, []);
+
   useEffect(() => {
     setReduced(setup.rig, reduced);
     invalidateRef.current?.();
@@ -307,6 +317,7 @@ export function HallExperience({ series }: { series: SeriesWithWorks[] }) {
         <SceneCanvas
           fog={haunted ? HAUNTED_FOG : LIGHT_FOG}
           bloom={haunted}
+          transparent
           label={label}
           camera={CAMERA}
           canvasProps={canvasProps}

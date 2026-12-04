@@ -55,7 +55,7 @@ export function ReadMore({ text, limit = 240, className }: { text: string; limit
       ) : (
         <p className={s.p}>
           {truncateAtWord(text, limit)}
-          <span aria-hidden="true">…… </span>
+          <span aria-hidden="true">… </span>
           {toggle}
         </p>
       )}

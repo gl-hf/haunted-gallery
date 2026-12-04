@@ -54,21 +54,50 @@ describe('SoundBridge', () => {
     expect(h.toneFactory).not.toHaveBeenCalled();
   });
 
-  it('follows the backdrop scene and clears the source when the backdrop hides', () => {
+  it('plays the scene soundscape only while a backdrop is visible and clears the source when it hides', () => {
+    act(() => useBackdropStore.getState().setVisible(false));
     const setScene = vi.spyOn(sound, 'setScene');
     const setSceneSource = vi.spyOn(sound, 'setSceneSource');
     const { unmount } = render(<SoundBridge />);
-    expect(setScene).toHaveBeenLastCalledWith(useBackdropStore.getState().scene);
+    // no backdrop visible on mount → no scene
+    expect(setScene).toHaveBeenLastCalledWith(null);
+    expect(sound.currentScene).toBeNull();
+    // choosing a scene while hidden keeps it silent
     act(() => useBackdropStore.getState().setScene('meadow'));
-    expect(setScene).toHaveBeenLastCalledWith('meadow');
+    expect(setScene).toHaveBeenLastCalledWith(null);
+    // backdrop appears → its scene plays
     act(() => useBackdropStore.getState().setVisible(true));
+    expect(setScene).toHaveBeenLastCalledWith('meadow');
+    expect(sound.currentScene).toBe('meadow');
     expect(setSceneSource).not.toHaveBeenCalled();
+    // switching scene while visible follows immediately
+    act(() => useBackdropStore.getState().setScene('mountains'));
+    expect(setScene).toHaveBeenLastCalledWith('mountains');
+    // backdrop hides → source cleared first, then scene off
     act(() => useBackdropStore.getState().setVisible(false));
     expect(setSceneSource).toHaveBeenLastCalledWith(null);
+    expect(setSceneSource.mock.invocationCallOrder.at(-1)!).toBeLessThan(setScene.mock.invocationCallOrder.at(-1)!);
+    expect(setScene).toHaveBeenLastCalledWith(null);
+    expect(sound.currentScene).toBeNull();
     unmount();
+    act(() => useBackdropStore.getState().setVisible(true));
     act(() => useBackdropStore.getState().setScene('space'));
     expect(setScene).not.toHaveBeenCalledWith('space');
+    act(() => useBackdropStore.getState().setVisible(false));
     expect(h.toneFactory).not.toHaveBeenCalled();
+  });
+
+  it('mounting while a backdrop is already visible starts its scene', () => {
+    act(() => {
+      useBackdropStore.getState().setScene('space');
+      useBackdropStore.getState().setVisible(true);
+    });
+    const setScene = vi.spyOn(sound, 'setScene');
+    const { unmount } = render(<SoundBridge />);
+    expect(setScene).toHaveBeenLastCalledWith('space');
+    unmount();
+    act(() => useBackdropStore.getState().setVisible(false));
+    sound.setScene(null);
   });
 
   it('useSoundState follows enabled/muted', async () => {

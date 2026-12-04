@@ -21,7 +21,8 @@ export const TAU = Math.PI * 2;
 export const HALL = {
   /** Smallest room radius. */
   minRadius: 9,
-  wallHeight: 5.8,
+  /** Open roof: low enough that the walking camera sees the page backdrop's sky above the wall top. */
+  wallHeight: 5.0,
   /** Height of every painting's centre (gallery centre line). */
   centerLine: 1.75,
   /** Paintings are normalised to this area (w·h), then clamped to the height range. */

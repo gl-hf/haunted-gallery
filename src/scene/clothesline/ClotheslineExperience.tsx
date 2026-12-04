@@ -9,6 +9,7 @@ import { useRouter } from 'next/navigation';
 import type { Artwork, SeriesWithWorks } from '@/lib/data/types';
 import { SceneCanvas, useIsHaunted } from '@/scene/shell/SceneCanvas';
 import { sound } from '@/sound';
+import { backdropLive, useBackdropStore } from '@/stores/backdrop';
 import { ClotheslineOverlay } from './ClotheslineOverlay';
 import { ClotheslineScene } from './ClotheslineScene';
 import { CAMERA_Z, FOV } from './layout';
@@ -22,6 +23,13 @@ export function ClotheslineExperience({ series }: { series: SeriesWithWorks }) {
   const works = useMemo(() => series.works.filter((w) => !w.isSecret), [series.works]);
   // Remount the scene (fresh layout + controller) only when the hanging works actually change.
   const layoutKey = works.map((w) => `${w.id}:${w.width}x${w.height}`).join('|');
+
+  // The page backdrop shows behind the line while it is mounted (pan stays 0).
+  useEffect(() => {
+    backdropLive.pan = 0;
+    useBackdropStore.getState().setVisible(true);
+    return () => useBackdropStore.getState().setVisible(false);
+  }, []);
 
   useEffect(() => {
     useLineStore.setState({ index: 0, request: null });
@@ -39,7 +47,7 @@ export function ClotheslineExperience({ series }: { series: SeriesWithWorks }) {
   return (
     <>
       {/* Bloom only on the rich-black haunted background; on the light background it would wash out. */}
-      <SceneCanvas bloom={haunted} camera={CAMERA} label={`${series.title}: ${works.length} works hanging on a clothesline`}>
+      <SceneCanvas bloom={haunted} transparent camera={CAMERA} label={`${series.title}: ${works.length} works hanging on a clothesline`}>
         <ClotheslineScene key={layoutKey} works={works} revealKey={series.id} onOpen={open} onPrefetch={prefetch} />
       </SceneCanvas>
       <ClotheslineOverlay title={series.title} works={works} />

@@ -5,7 +5,7 @@ import { supabaseEnv } from './env';
 
 export async function createSupabaseServerClient() {
   const env = supabaseEnv();
-  if (!env) throw new Error('Supabase is not configured (NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_ANON_KEY).');
+  if (!env) throw new Error('Supabase is not configured (set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, or the legacy NEXT_PUBLIC_SUPABASE_ANON_KEY).');
   const cookieStore = await cookies();
   return createServerClient(env.url, env.anonKey, {
     cookies: {

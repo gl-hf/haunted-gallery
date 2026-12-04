@@ -61,7 +61,8 @@ const bleatShot: ShotFactory = (Tone, outs) => {
     const vowel = (a: number, b: number) => curve(12, (x) => a + (b - a) * Math.min(1, Math.max(0, (x - 0.15) / 0.6)));
     f1.frequency.setValueCurveAtTime(vowel(700, 880), t, dur);
     f2.frequency.setValueCurveAtTime(vowel(1900, 1250), t, dur);
-    const peak = 0.7 * vel;
+    // 0.5 (was 0.7): the formant sum of a full-scale sawtooth reaches ≈ 0.35, so 0.7 sat right at −14 dBFS peak.
+    const peak = 0.5 * vel;
     amp.gain.setValueCurveAtTime(
       curve(32, (x, i) => (i === 0 || i === 31 ? 0 : peak * Math.min(1, x / 0.08) * Math.min(1, (1 - x) / 0.22))),
       t,

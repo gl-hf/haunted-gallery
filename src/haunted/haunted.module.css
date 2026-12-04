@@ -72,6 +72,12 @@
   pointer-events: none;
   transition: opacity var(--dur-slow) var(--ease-out);
 }
+/* Narrow screens: the centred pill would sit on the GALLERY/LIST toggle (top-right), so drop it below. */
+@media (max-width: 600px) {
+  .clockHud {
+    top: calc(var(--header-h) + var(--toggle-top) + var(--toggle-h) + 12px);
+  }
+}
 .clockDot {
   width: 6px;
   height: 6px;

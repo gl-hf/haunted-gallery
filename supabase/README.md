@@ -26,32 +26,40 @@ The script is idempotent (`if not exists`, `drop policy if exists`), so it is sa
 
 ## 3. Create the admin user
 
-1. **Authentication → Users → Add user → Create new user**. Enter an email and password and tick
-   *Auto Confirm User*. Public sign-up is not used by the site; you can disable it under
-   **Authentication → Providers → Email**.
-2. Copy the new user's **UID**.
-3. In the SQL editor run:
+1. Turn off public sign-ups: **Authentication → Sign In / Providers → "Allow new users to sign up"** off.
+   The site has no sign-up page, and with sign-ups open anyone could create an account through the Auth API
+   (it still could not write, but there is no reason to allow it).
+2. **Authentication → Users → Add user → Create new user**. Enter an email and password and tick
+   *Auto Confirm User*.
+3. In the SQL editor add that user to the allowlist (replace the email):
 
    ```sql
-   insert into public.admins (user_id) values ('<the-user-uuid>');
+   insert into public.admins (user_id) select id from auth.users where email = 'you@example.com';
    ```
 
 ## 4. Environment variables
 
-Find the values in **Project Settings → API** and put them in `.env.local` (copy `.env.example`):
+Find the values in **Project Settings → API Keys** (URL under **Data API**) and put them in `.env.local`
+(copy `.env.example`):
 
 ```bash
 NEXT_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=<anon public key>
+# Preferred: the publishable key (sb_publishable_…).
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=<publishable key>
+# Legacy fallback for older projects, used only when the publishable key is empty:
+# NEXT_PUBLIC_SUPABASE_ANON_KEY=<legacy anon key>
 # Server/scripts only. Bypasses RLS. Never expose it to the browser or commit it.
 SUPABASE_SERVICE_ROLE_KEY=<service_role key>
 ```
 
-On Vercel add the two `NEXT_PUBLIC_*` variables in **Project → Settings → Environment Variables**.
-The service role key is only needed on your machine for seeding; do not add it to Vercel.
+On Vercel add `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (or the legacy anon key) in
+**Project → Settings → Environment Variables**. The service role key is only needed on your machine for seeding;
+do not add it to Vercel.
 
-The site switches to the Supabase adapter only when **both** `NEXT_PUBLIC_SUPABASE_URL` and
-`NEXT_PUBLIC_SUPABASE_ANON_KEY` are set.
+The site switches to the Supabase adapter only when `NEXT_PUBLIC_SUPABASE_URL` **and** a public key
+(`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, or the legacy `NEXT_PUBLIC_SUPABASE_ANON_KEY`) are set.
+From then on the public site reads **only** from Supabase, never from the static seed, so run step 5
+(`npm run seed:supabase`, needs `SUPABASE_SERVICE_ROLE_KEY` in `.env.local`) or the gallery will be empty.
 
 ## 5. Upload the seed content
 
@@ -68,5 +76,9 @@ again updates rows in place; it never creates duplicates.
 
 - **`Missing Supabase credentials`**: `.env.local` is missing `NEXT_PUBLIC_SUPABASE_URL` or `SUPABASE_SERVICE_ROLE_KEY`.
 - **`Bucket not found` / upload errors**: the migration has not been run (it creates the bucket).
-- **Admin can sign in but cannot save**: the user's id is not in `public.admins`.
-- **Site still shows the static seed**: `NEXT_PUBLIC_SUPABASE_ANON_KEY` is not set, or the dev server was not restarted.
+- **Admin can sign in but sees "This account is not an admin" / cannot save**: the user's id is not in `public.admins`;
+  run the `insert into public.admins …` query from step 3.
+- **Site still shows the static seed**: neither `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` nor the legacy
+  `NEXT_PUBLIC_SUPABASE_ANON_KEY` is set (or the URL is missing), or the dev server was not restarted after editing `.env.local`.
+- **Gallery is empty after configuring Supabase**: the public site now reads only from Supabase. Run
+  `npm run seed:supabase` (needs `SUPABASE_SERVICE_ROLE_KEY` in `.env.local`).

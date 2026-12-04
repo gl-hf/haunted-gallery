@@ -6,6 +6,15 @@
   pointer-events: none;
 }
 
+/* Legibility scrim: the scene backdrop shows behind the line, so the bottom captions get a soft fade of the page colour. */
+.overlay::before {
+  content: '';
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 190px;
+  background: linear-gradient(to top, color-mix(in oklch, var(--bg) 88%, transparent), transparent);
+}
+
 /* Text arrives after the rope has drawn in (see the reveal); instant-ish under reduced motion. */
 .left,
 .right {

@@ -46,7 +46,8 @@ test.describe('admin — Supabase mode', () => {
     await page.getByLabel('Email').fill('nobody@example.com');
     await page.getByLabel('Password').fill('definitely-wrong');
     await page.getByRole('button', { name: /sign in/i }).click();
-    await expect(page.getByRole('alert')).toContainText(/wrong email or password|could not sign in/i);
+    // Exclude Next's route announcer, which also has role="alert".
+    await expect(page.getByRole('alert').filter({ hasText: /\S/ })).toContainText(/wrong email or password|could not sign in/i);
   });
 
   test('an admin can sign in and see the series list', async ({ page }) => {
@@ -57,7 +58,8 @@ test.describe('admin — Supabase mode', () => {
     await page.getByLabel('Email').fill(email!);
     await page.getByLabel('Password').fill(password!);
     await page.getByRole('button', { name: /sign in/i }).click();
-    await expect(page).toHaveURL(/\/admin\/series$/);
+    // Match the pathname: the login URL itself ends in `?next=/admin/series`.
+    await page.waitForURL((url) => url.pathname === '/admin/series');
     await expect(page.getByRole('heading', { level: 1, name: /series/i })).toBeVisible();
     await page.getByRole('button', { name: /sign out/i }).click();
     await expect(page).toHaveURL(/\/admin\/login/);

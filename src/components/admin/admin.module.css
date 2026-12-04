@@ -747,6 +747,27 @@ html:has(.root) {
   padding-top: 24px;
 }
 
+/* ---------- flash (save/delete confirmation) ---------- */
+.flash {
+  composes: mono;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 14px 0;
+  border-bottom: var(--bw-hair) solid var(--hairline);
+  color: var(--fg);
+  letter-spacing: var(--ls-toggle);
+}
+
+.flash::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
 @media (max-width: 860px) {
   .formGrid {
     grid-template-columns: minmax(0, 1fr);

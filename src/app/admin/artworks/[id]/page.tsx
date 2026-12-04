@@ -24,7 +24,10 @@ export default async function EditArtworkPage({ params }: { params: Promise<{ id
     loadSeriesOptions(supabase),
     loadAuthors(supabase),
   ]);
-  if (artworkRes.error) throw new Error('Could not load the artwork.');
+  if (artworkRes.error) {
+    console.error('[admin] load artwork failed:', artworkRes.error.code, artworkRes.error.message);
+    throw new Error('Could not load the artwork.');
+  }
   if (!artworkRes.data) notFound();
   const artwork = artworkFromRow(artworkRes.data as ArtworkRow);
   const seriesTitle = series.find((o) => o.id === artwork.seriesId)?.title ?? 'Unknown series';

@@ -3,6 +3,7 @@
 // (crossfade light <-> haunted layers), ducks music while a painting is focused, and fades
 // audio out while the tab is hidden.
 import { useEffect } from 'react';
+import type { BackdropSceneId } from '@/backdrop/contracts';
 import { useBackdropStore } from '@/stores/backdrop';
 import { useSceneStore } from '@/stores/scene';
 import { useThemeStore } from '@/stores/theme';
@@ -20,12 +21,14 @@ export function SoundBridge() {
       if (state.focusedArtworkId !== prev.focusedArtworkId) sound.duck(state.focusedArtworkId !== null);
     });
 
-    // Scene soundscape follows the backdrop choice (remembered before opt-in). When no backdrop is visible the
-    // host stops publishing source positions, so the positional source falls back to "far away".
-    sound.setScene(useBackdropStore.getState().scene);
+    // Scene soundscape plays only while a backdrop is visible (hall / clothesline); other pages get none, which
+    // also stops the scene one-shots. Remembered before opt-in. The source is cleared before the scene fades out
+    // so a stale position never lingers when the backdrop comes back.
+    const sceneFor = (s: { scene: BackdropSceneId; visible: boolean }) => (s.visible ? s.scene : null);
+    sound.setScene(sceneFor(useBackdropStore.getState()));
     const unsubscribeBackdrop = useBackdropStore.subscribe((state, prev) => {
-      if (state.scene !== prev.scene) sound.setScene(state.scene);
       if (state.visible !== prev.visible && !state.visible) sound.setSceneSource(null);
+      if (state.scene !== prev.scene || state.visible !== prev.visible) sound.setScene(sceneFor(state));
     });
 
     // setPaused only drives the master fade; when visible again the mute state still applies.

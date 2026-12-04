@@ -1,5 +1,5 @@
 import fc from 'fast-check';
-import { checkEncodedBudget, coverCrop, fitWithin, MAX_ENCODED_BYTES, MAX_SOURCE_BYTES, validateImageFile } from './image';
+import { checkEncodedBudget, coverCrop, fitWithin, MAX_ENCODED_BYTES, MAX_SOURCE_BYTES, sameAspect, validateImageFile } from './image';
 
 const dim = fc.integer({ min: 1, max: 20000 });
 const edge = fc.integer({ min: 16, max: 4096 });
@@ -98,5 +98,26 @@ describe('checkEncodedBudget', () => {
     const half = new Blob([new Uint8Array(MAX_ENCODED_BYTES / 2)]);
     expect(checkEncodedBudget([half, half, null])).toBeNull();
     expect(checkEncodedBudget([half, half, new Blob(['x'])])).toMatch(/limit/);
+  });
+});
+
+describe('sameAspect', () => {
+  it('accepts the same shape at different sizes and within 1%', () => {
+    expect(sameAspect({ width: 1600, height: 2000 }, { width: 410, height: 512 })).toBe(true);
+    expect(sameAspect({ width: 1000, height: 1000 }, { width: 1009, height: 1000 })).toBe(true);
+  });
+  it('rejects a different shape and invalid sizes', () => {
+    expect(sameAspect({ width: 1600, height: 2000 }, { width: 2000, height: 1600 })).toBe(false);
+    expect(sameAspect({ width: 1000, height: 1000 }, { width: 1030, height: 1000 })).toBe(false);
+    expect(sameAspect({ width: 0, height: 1000 }, { width: 1000, height: 1000 })).toBe(false);
+  });
+  it('is symmetric and true for any size scaled by itself', () => {
+    fc.assert(
+      fc.property(dim, dim, fc.integer({ min: 1, max: 8 }), (w, h, k) => {
+        expect(sameAspect({ width: w, height: h }, { width: w * k, height: h * k })).toBe(true);
+        const other = { width: h, height: w + h };
+        expect(sameAspect({ width: w, height: h }, other)).toBe(sameAspect(other, { width: w, height: h }));
+      }),
+    );
   });
 });

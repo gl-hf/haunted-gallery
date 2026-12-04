@@ -9,8 +9,11 @@ import { Field } from './Field';
 import { FormFooter } from './FormFooter';
 import s from './admin.module.css';
 
-/** Create / edit a series. The slug follows the title until it is edited by hand. */
-export function SeriesForm({ series }: { series?: Series }) {
+/**
+ * Create / edit a series. The slug follows the title until it is edited by hand.
+ * New series default to `defaultSortOrder` (after the last one); editing keeps the stored order.
+ */
+export function SeriesForm({ series, defaultSortOrder = 0 }: { series?: Series; defaultSortOrder?: number }) {
   const [state, formAction, pending] = useActionState<ActionState, FormData>(saveSeries, null);
   const [title, setTitle] = useState(series?.title ?? '');
   const [slug, setSlug] = useState(series?.slug ?? '');
@@ -79,7 +82,7 @@ export function SeriesForm({ series }: { series?: Series }) {
           )}
         </Field>
         <Field name="sortOrder" label="Order" errors={errors.sortOrder} hint="Lower numbers hang first">
-          {(p) => <input {...p} className={s.input} type="number" inputMode="numeric" min={0} step={1} defaultValue={series?.sortOrder ?? 0} />}
+          {(p) => <input {...p} className={s.input} type="number" inputMode="numeric" min={0} step={1} defaultValue={series?.sortOrder ?? defaultSortOrder} />}
         </Field>
         <Field name="description" label="Description" errors={errors.description} className={s.span2}>
           {(p) => <textarea {...p} className={s.textarea} defaultValue={series?.description ?? ''} maxLength={4000} rows={7} />}

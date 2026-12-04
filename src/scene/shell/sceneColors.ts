@@ -18,6 +18,7 @@
 import { useMemo } from 'react';
 import { Color } from 'three';
 import { useThemeStore } from '@/stores/theme';
+import { useBackdropStore } from '@/stores/backdrop';
 
 export const SCENE_COLOR_TOKENS = {
   bg: '--bg',
@@ -32,11 +33,17 @@ export const SCENE_COLOR_TOKENS = {
   clip: '--clip',
   revealLine: '--reveal-line',
   lattice: '--lattice',
+  sceneTint: '--scene-tint',
 } as const;
 
 export type SceneColorKey = keyof typeof SCENE_COLOR_TOKENS;
 
+/** Share of `--scene-tint` mixed into the hall wall (mirrors `--hall-wall-tinted` in tokens.css). */
+export const WALL_TINT = 0.15;
+
 export type SceneColors = { [K in SceneColorKey]: Color } & {
+  /** `--hall-wall` mixed 85 % with `--scene-tint` 15 % (computed in JS; color-mix() is not readable reliably). */
+  hallWallTinted: Color;
   /** Alpha of each token (rgba tokens such as `--lattice`), 1 for opaque colours. */
   opacity: Record<SceneColorKey, number>;
 };
@@ -99,6 +106,7 @@ export function sceneColors(root?: Element): SceneColors {
     out[key] = parsed.color;
     out.opacity[key] = parsed.alpha;
   }
+  out.hallWallTinted = out.hallWall.clone().lerp(out.sceneTint, WALL_TINT);
   return out;
 }
 
@@ -110,7 +118,8 @@ export function useIsHaunted(): boolean {
 /** `sceneColors()` memoised per theme; components re-render with fresh colours when the theme flips. */
 export function useSceneColors(): SceneColors {
   const theme = useThemeStore((st) => st.theme);
-  // `theme` is the cache key: the store writes <html data-theme> before notifying subscribers.
+  const scene = useBackdropStore((st) => st.scene);
+  // `theme` / `scene` are the cache keys: both stores write <html data-theme|data-scene> before notifying subscribers.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  return useMemo(() => sceneColors(), [theme]);
+  return useMemo(() => sceneColors(), [theme, scene]);
 }

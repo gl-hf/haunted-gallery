@@ -13,12 +13,15 @@ import {
   formatBytes,
   prepareBlinkImage,
   prepareMainImage,
+  sameAspect,
   validateImageFile,
   type EncodedImage,
   type PreparedImages,
   type Size,
 } from '@/lib/admin/image';
-import { removeObjects, uploadArtworkImages } from '@/lib/admin/upload';
+import { nextOrderFor } from '@/lib/admin/ordering';
+import { precheckArtworkFields } from '@/lib/admin/precheck';
+import { UPLOAD_MESSAGES, removeObjects, uploadArtworkImages } from '@/lib/admin/upload';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { Field } from './Field';
 import { FormFooter } from './FormFooter';
@@ -55,30 +58,42 @@ function errorMessage(e: unknown, fallback: string): string {
   return e instanceof Error && e.message ? e.message : fallback;
 }
 
+export const BLINK_SHAPE_NOTE = 'Blink removed: the new image has a different shape. Pick a blink frame again.';
+export const CONNECTION_DROPPED_MESSAGE = 'The connection dropped. Reload the list to check whether the work was saved.';
+
 /**
  * Create / edit an artwork. Images are decoded and re-encoded to WebP in the browser, uploaded straight to
  * Supabase Storage on submit, and only their URLs + detail dimensions are sent to `saveArtwork`.
- * Uploaded files are removed again if the save fails.
+ * Text fields are pre-checked before uploading; uploaded files are removed again if the server rejects the save.
  */
 export function ArtworkForm({
   artwork,
   series,
   authors,
   defaultSeriesId,
+  nextSortOrders,
 }: {
   artwork?: Artwork;
   series: SeriesOption[];
   authors: string[];
   defaultSeriesId?: string | null;
+  /** New artworks: default order per series id (after the last work). Ignored when editing. */
+  nextSortOrders?: Record<string, number>;
 }) {
+  const initialSeries = artwork?.seriesId ?? (defaultSeriesId && series.some((o) => o.id === defaultSeriesId) ? defaultSeriesId : series[0]?.id);
+
   const [title, setTitle] = useState(artwork?.title ?? '');
   const [slug, setSlug] = useState(artwork?.slug ?? '');
   const [slugEdited, setSlugEdited] = useState(Boolean(artwork));
+  const [sortOrder, setSortOrder] = useState(() => String(artwork?.sortOrder ?? nextOrderFor(nextSortOrders, initialSeries)));
+  const [sortOrderEdited, setSortOrderEdited] = useState(Boolean(artwork));
 
   const [main, setMain] = useState<PreparedImages | null>(null);
   const [blinkFile, setBlinkFile] = useState<File | null>(null);
   const [blink, setBlink] = useState<EncodedImage | null>(null);
   const [blinkCleared, setBlinkCleared] = useState(false);
+  /** Set when the stored blink was dropped automatically because the new main image has another shape. */
+  const [blinkNote, setBlinkNote] = useState<string | null>(null);
   const [encoding, setEncoding] = useState<'main' | 'blink' | null>(null);
   const [imageErrors, setImageErrors] = useState<{ image?: string[]; blink?: string[] }>({});
   const [status, setStatus] = useState<string | null>(null);
@@ -100,6 +115,7 @@ export function ArtworkForm({
       setBlink(encoded);
       setBlinkPreview(encoded.blob);
       setBlinkCleared(false);
+      setBlinkNote(null);
       setImageErrors((e) => ({ ...e, blink: undefined }));
     } catch (e) {
       setBlink(null);
@@ -108,6 +124,29 @@ export function ArtworkForm({
     } finally {
       setEncoding(null);
     }
+  }
+
+  /**
+   * Keeps the stored blink only while the main image it was cut for still has the same shape.
+   * `detail` is the new main image size, or null when the stored main image is back in use.
+   * A blink the admin removed by hand stays removed.
+   */
+  function syncStoredBlink(detail: Size | null) {
+    if (!artwork?.blinkUrl || (blinkCleared && !blinkNote)) return;
+    if (detail === null || sameAspect(detail, artwork)) {
+      setBlinkCleared(false);
+      setBlinkNote(null);
+    } else {
+      setBlinkCleared(true);
+      setBlinkNote(BLINK_SHAPE_NOTE);
+    }
+  }
+
+  function dropBlink() {
+    setBlink(null);
+    setBlinkPreview(null);
+    setBlinkFile(null);
+    setImageErrors((e) => ({ ...e, blink: undefined }));
   }
 
   async function pickMain(file: File) {
@@ -124,12 +163,25 @@ export function ArtworkForm({
       const overBudget = checkEncodedBudget([prepared.detail.blob, prepared.thumb.blob]);
       setImageErrors((e) => ({ ...e, image: overBudget ? [overBudget] : undefined }));
       setEncoding(null);
-      // A new aspect ratio means the blink frame has to be re-cut.
+      // A new aspect ratio means the blink frame has to be re-cut (a picked file) or dropped (the stored one).
       if (blinkFile) await encodeBlink(blinkFile, { width: prepared.thumb.width, height: prepared.thumb.height });
+      else syncStoredBlink({ width: prepared.detail.width, height: prepared.detail.height });
     } catch (e) {
+      // Submit is blocked while this error is shown, so the previous image is never saved by mistake.
       setImageErrors((prev) => ({ ...prev, image: [errorMessage(e, 'Could not process this image.')] }));
       setEncoding(null);
     }
+  }
+
+  /** Discards the newly picked main image (and its error); an edited artwork falls back to its stored image. */
+  async function discardMain() {
+    setMain(null);
+    setMainPreview(null);
+    setImageErrors((e) => ({ ...e, image: undefined }));
+    const storedThumb = artwork ? fitWithin(artwork.width, artwork.height, THUMB_EDGE) : null;
+    if (blinkFile && storedThumb) await encodeBlink(blinkFile, storedThumb);
+    else if (blinkFile) dropBlink();
+    else syncStoredBlink(null);
   }
 
   async function pickBlink(file: File) {
@@ -147,11 +199,15 @@ export function ArtworkForm({
   }
 
   async function submit(prev: ActionState, formData: FormData): Promise<ActionResult> {
-    const fieldErrors: FieldErrors = {};
+    // Same rules as the server, checked before anything is uploaded. The server action stays the authority.
+    const fieldErrors: FieldErrors = { ...precheckArtworkFields(formData) };
     if (!main && !artwork) fieldErrors.image = ['Choose an image'];
     const budget = checkEncodedBudget([main?.detail.blob, main?.thumb.blob, blink?.blob]);
     if (budget) fieldErrors.image = [budget];
-    if (Object.keys(fieldErrors).length > 0) {
+    // A failed pick must not silently save the previous image. Its error is already shown from `imageErrors`
+    // (and disappears once the pick is fixed or dismissed), so it is not copied into the action state.
+    const pickFailed = Boolean(imageErrors.image || imageErrors.blink);
+    if (pickFailed || Object.keys(fieldErrors).length > 0) {
       setStatus(null);
       return { ok: false, message: FORM_ERROR_MESSAGE, fieldErrors };
     }
@@ -179,7 +235,7 @@ export function ArtworkForm({
         if (uploaded.blinkUrl) formData.set('blinkUrl', uploaded.blinkUrl);
       } catch (e) {
         setStatus(null);
-        return { ok: false, message: errorMessage(e, 'Upload failed. Please try again.') };
+        return { ok: false, message: errorMessage(e, UPLOAD_MESSAGES.generic) };
       }
       setStatus('Saving…');
     }
@@ -187,15 +243,16 @@ export function ArtworkForm({
 
     try {
       const result = await saveArtwork(prev, formData);
+      // Only an explicit rejection proves the row does not point at the new files.
       if (!result.ok && client) await removeObjects(client, uploadedKeys);
       setStatus(null);
       return result;
     } catch (e) {
       // A successful save redirects by throwing; let Next handle it.
       unstable_rethrow(e);
-      if (client) await removeObjects(client, uploadedKeys);
+      // The response was lost: the row may already reference the uploads, so they are kept.
       setStatus(null);
-      return { ok: false, message: 'Could not save. Check your connection and try again.' };
+      return { ok: false, message: CONNECTION_DROPPED_MESSAGE };
     }
   }
 
@@ -220,7 +277,6 @@ export function ArtworkForm({
       : null;
   const shownBlink = blinkPreview ?? (blinkCleared ? null : (artwork?.blinkUrl ?? null));
   const busy = pending || encoding !== null;
-  const initialSeries = artwork?.seriesId ?? (defaultSeriesId && series.some((o) => o.id === defaultSeriesId) ? defaultSeriesId : series[0]?.id);
 
   return (
     <form className={s.form} onSubmit={onSubmit} noValidate aria-busy={busy}>
@@ -244,6 +300,8 @@ export function ArtworkForm({
           errors={errors.image}
           hint="JPEG, PNG or WebP up to 15 MB. Saved as WebP: 2048 px detail + 512 px thumbnail."
           onPick={pickMain}
+          onRemove={main || imageErrors.image ? () => void discardMain() : undefined}
+          removeLabel={artwork ? 'Keep current image' : 'Remove'}
         />
         <ImagePicker
           id="field-blink"
@@ -256,18 +314,26 @@ export function ArtworkForm({
           disabled={pending || !thumbSize}
           errors={errors.blink}
           hint="Optional eyes-closed version for haunted mode. Cropped to the thumbnail size."
+          note={blinkNote}
           onPick={pickBlink}
           onRemove={() => {
-            setBlink(null);
-            setBlinkPreview(null);
-            setBlinkFile(null);
+            dropBlink();
             setBlinkCleared(true);
+            setBlinkNote(null);
           }}
         />
 
         <Field name="seriesId" label="Series" errors={errors.seriesId}>
           {(p) => (
-            <select {...p} className={s.select} defaultValue={initialSeries} required>
+            <select
+              {...p}
+              className={s.select}
+              defaultValue={initialSeries}
+              required
+              onChange={(e) => {
+                if (!sortOrderEdited) setSortOrder(String(nextOrderFor(nextSortOrders, e.target.value)));
+              }}
+            >
               {series.map((o) => (
                 <option key={o.id} value={o.id}>
                   {o.title}
@@ -277,7 +343,21 @@ export function ArtworkForm({
           )}
         </Field>
         <Field name="sortOrder" label="Order" errors={errors.sortOrder} hint="Position on the clothesline and in the hall">
-          {(p) => <input {...p} className={s.input} type="number" inputMode="numeric" min={0} step={1} defaultValue={artwork?.sortOrder ?? 0} />}
+          {(p) => (
+            <input
+              {...p}
+              className={s.input}
+              type="number"
+              inputMode="numeric"
+              min={0}
+              step={1}
+              value={sortOrder}
+              onChange={(e) => {
+                setSortOrder(e.target.value);
+                setSortOrderEdited(true);
+              }}
+            />
+          )}
         </Field>
 
         <Field name="title" label="Title" errors={errors.title} className={s.span2}>

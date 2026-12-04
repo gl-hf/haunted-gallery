@@ -1,0 +1,35 @@
+.host {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  /* the crossfade is kept under reduced motion (fixed duration, not a token) */
+  transition:
+    opacity 600ms ease,
+    visibility 0s linear 600ms;
+}
+
+.host[data-visible] {
+  opacity: 1;
+  visibility: visible;
+  transition:
+    opacity 600ms ease,
+    visibility 0s linear 0s;
+}
+
+.fallback {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to bottom, var(--scene-sky-top), var(--scene-sky-bottom));
+  transition: background 800ms ease;
+}
+
+.canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}

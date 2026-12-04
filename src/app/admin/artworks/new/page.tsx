@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { ArtworkForm } from '@/components/admin/ArtworkForm';
 import { PageHead } from '@/components/admin/Field';
 import { guardAdminPage } from '@/components/admin/guard';
-import { loadAuthors, loadSeriesOptions } from '@/lib/admin/queries';
+import { loadAuthors, loadNextArtworkOrders, loadSeriesOptions } from '@/lib/admin/queries';
 import s from '@/components/admin/admin.module.css';
 
 export const metadata: Metadata = { title: 'New artwork' };
@@ -15,7 +15,7 @@ export default async function NewArtworkPage({ searchParams }: { searchParams: P
 
   const raw = (await searchParams).series;
   const requested = (Array.isArray(raw) ? raw[0] : raw) ?? null;
-  const [series, authors] = await Promise.all([loadSeriesOptions(supabase), loadAuthors(supabase)]);
+  const [series, authors, nextSortOrders] = await Promise.all([loadSeriesOptions(supabase), loadAuthors(supabase), loadNextArtworkOrders(supabase)]);
   const back = requested && series.some((o) => o.id === requested) ? `/admin/artworks?series=${requested}` : '/admin/artworks';
 
   return (
@@ -37,7 +37,7 @@ export default async function NewArtworkPage({ searchParams }: { searchParams: P
           </Link>
         </div>
       ) : (
-        <ArtworkForm series={series} authors={authors} defaultSeriesId={requested} />
+        <ArtworkForm series={series} authors={authors} defaultSeriesId={requested} nextSortOrders={nextSortOrders} />
       )}
     </>
   );

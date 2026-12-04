@@ -155,3 +155,40 @@
   --dur: 0ms;
   --dur-slow: 200ms;
 }
+
+/* scene backdrops: static sky fallback + 15 % wall tint per <html data-scene> × theme */
+:root,
+[data-scene='mountains'] {
+  --scene-sky-top: #8fb8d8;
+  --scene-sky-bottom: #f6d9b0;
+  --scene-tint: #f2c9a8;
+}
+[data-scene='meadow'] {
+  --scene-sky-top: #9fd0e8;
+  --scene-sky-bottom: #fbecc8;
+  --scene-tint: #a8d48c;
+}
+[data-scene='space'] {
+  --scene-sky-top: #c9d4f5;
+  --scene-sky-bottom: #f3d7e6;
+  --scene-tint: #b9a3ea;
+}
+[data-theme='haunted'][data-scene='mountains'],
+[data-theme='haunted']:not([data-scene]) {
+  --scene-sky-top: #0b1226;
+  --scene-sky-bottom: #2a3b5c;
+  --scene-tint: #2f5d74;
+}
+[data-theme='haunted'][data-scene='meadow'] {
+  --scene-sky-top: #0c1624;
+  --scene-sky-bottom: #2b4a4e;
+  --scene-tint: #2e5a52;
+}
+[data-theme='haunted'][data-scene='space'] {
+  --scene-sky-top: #070818;
+  --scene-sky-bottom: #3b1d6e;
+  --scene-tint: #2a1f6b;
+}
+:root {
+  --hall-wall-tinted: color-mix(in oklch, var(--hall-wall) 85%, var(--scene-tint));
+}

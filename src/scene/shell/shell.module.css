@@ -24,6 +24,11 @@
   touch-action: none;
 }
 
+/* Transparent scenes: the page backdrop (BackdropHost, fixed, z-index 0) shows through. */
+.sceneRoot.transparent {
+  background: transparent;
+}
+
 .sceneRoot canvas {
   display: block;
   outline: none;

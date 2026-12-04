@@ -5,6 +5,7 @@ import { slugify } from '@/lib/data/schemas';
 import { ReadMore } from './ReadMore';
 import { SfxLink } from './SfxLink';
 import { ArtworkOpenSfx } from './ArtworkOpenSfx';
+import { pad2 } from './format';
 import s from './ArtworkDetail.module.css';
 
 interface Props {
@@ -12,7 +13,7 @@ interface Props {
   series: Series;
   prev: Artwork | null;
   next: Artwork | null;
-  /** 1-based position in the series and series size, for the "01 / 07" caption. */
+  /** 1-based position in the series and series size, for the "01 / 07" caption under the image. */
   index: number;
   total: number;
 }
@@ -35,7 +36,14 @@ export function ArtworkDetail({ artwork, series, prev, next, index, total }: Pro
             priority
           />
           <div className={s.mediaBar}>
-            <span className={s.pageCount}>1/1</span>
+            <span className={s.position} data-testid="artwork-position">
+              <span aria-hidden="true">
+                {pad2(index)} / {pad2(total)}
+              </span>
+              <span className="visually-hidden">
+                Work {index} of {total} in this series
+              </span>
+            </span>
             <SfxLink href={`/?focus=${encodeURIComponent(artwork.slug)}`} className={s.monoLink} clickSfx="enter">
               VIEW IN HALL →
             </SfxLink>
@@ -72,9 +80,6 @@ export function ArtworkDetail({ artwork, series, prev, next, index, total }: Pro
               <SfxLink href={`/series/${series.slug}`} className={s.metaLink}>
                 {series.title}
               </SfxLink>
-              <span className={s.position}>
-                {String(index).padStart(2, '0')} / {String(total).padStart(2, '0')}
-              </span>
             </dd>
           </div>
         </dl>

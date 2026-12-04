@@ -89,7 +89,7 @@ async function main() {
   if (artworkResult.error) fail(`Artwork upsert failed: ${artworkResult.error.message}`);
   console.log(`ok  ${artworkResult.data?.length ?? 0} artworks upserted (${seed.artworks.filter((a) => a.isSecret).length} secret)`);
 
-  console.log('\nDone. Set NEXT_PUBLIC_SUPABASE_URL + NEXT_PUBLIC_SUPABASE_ANON_KEY to make the site read from Supabase.');
+  console.log('\nDone. Set NEXT_PUBLIC_SUPABASE_URL + NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY (or legacy NEXT_PUBLIC_SUPABASE_ANON_KEY) to make the site read from Supabase.');
 }
 
 main().catch((err: unknown) => {

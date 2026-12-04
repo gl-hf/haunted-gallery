@@ -23,7 +23,15 @@ export default async function EditSeriesPage({ params }: { params: Promise<{ id:
     supabase.from('series').select(SERIES_COLUMNS).eq('id', id).maybeSingle(),
     supabase.from('artworks').select('id', { count: 'exact', head: true }).eq('series_id', id),
   ]);
-  if (seriesRes.error) throw new Error('Could not load the series.');
+  if (seriesRes.error) {
+    console.error('[admin] load series failed:', seriesRes.error.code, seriesRes.error.message);
+    throw new Error('Could not load the series.');
+  }
+  // The count drives the delete warning, so a failed count must not read as "0 works".
+  if (countRes.error) {
+    console.error('[admin] count series works failed:', countRes.error.code, countRes.error.message);
+    throw new Error('Could not count the works in this series.');
+  }
   if (!seriesRes.data) notFound();
   const series = seriesFromRow(seriesRes.data as SeriesRow);
   const works = countRes.count ?? 0;

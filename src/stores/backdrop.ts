@@ -5,6 +5,7 @@
  */
 import { create } from 'zustand';
 import { DEFAULT_SCENE, SCENE_STORAGE_KEY, isSceneId, type AudioSourceHint, type BackdropSceneId } from '@/backdrop/contracts';
+import { resolveEnabledScene } from '@/backdrop/enabled';
 
 interface BackdropState {
   scene: BackdropSceneId;
@@ -30,7 +31,8 @@ function writeDom(scene: BackdropSceneId) {
 export const useBackdropStore = create<BackdropState>((set) => ({
   scene: DEFAULT_SCENE,
   visible: false,
-  setScene: (scene) => {
+  setScene: (requested) => {
+    const scene = resolveEnabledScene(requested);
     try {
       localStorage.setItem(SCENE_STORAGE_KEY, scene);
     } catch {
@@ -48,7 +50,8 @@ export const useBackdropStore = create<BackdropState>((set) => ({
       /* ignore */
     }
     const q = new URLSearchParams(window.location.search).get('scene');
-    if (isSceneId(q)) scene = q;
+    if (isSceneId(q) && resolveEnabledScene(q) === q) scene = q;
+    scene = resolveEnabledScene(scene);
     writeDom(scene);
     set({ scene });
   },
@@ -56,4 +59,5 @@ export const useBackdropStore = create<BackdropState>((set) => ({
 }));
 
 /** Inline <head> snippet (appended to themeBootScript) that sets data-scene before first paint. */
-export const sceneBootScript = `(function(){try{var d=document.documentElement;var s=null;try{s=localStorage.getItem('${SCENE_STORAGE_KEY}')}catch(e){}var q=new URLSearchParams(location.search).get('scene');if(q)s=q;if(s!=='mountains'&&s!=='meadow'&&s!=='space')s='${DEFAULT_SCENE}';d.dataset.scene=s}catch(e){}})();`;
+// Defined in a plain (non-'use client') module so the server root layout can inline it.
+export { sceneBootScript } from '@/backdrop/enabled';

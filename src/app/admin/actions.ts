@@ -6,7 +6,8 @@
  */
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { AdminAuthError, requireAdmin, type AdminSupabase } from '@/lib/admin/auth';
+import { actionAuthResult, getAdminContext, type AdminSupabase } from '@/lib/admin/auth';
+import { adminUrlWithFlash } from '@/lib/admin/flash';
 import {
   FORM_ERROR_MESSAGE,
   isUniqueViolation,
@@ -29,14 +30,13 @@ type Failure = Extract<ActionResult, { ok: false }>;
 const GENERIC_ERROR = 'Something went wrong while saving. Please try again.';
 const idSchema = z.guid();
 
+/**
+ * Never redirects: if the session expired mid-edit the action returns a message and the form keeps its input
+ * (the proxy also lets server-action POSTs through without a session for this reason).
+ */
 async function authorize(): Promise<{ ok: true; supabase: AdminSupabase } | { ok: false; result: Failure }> {
-  try {
-    const { supabase } = await requireAdmin();
-    return { ok: true, supabase };
-  } catch (e) {
-    if (e instanceof AdminAuthError) return { ok: false, result: { ok: false, message: e.message } };
-    throw e; // redirect() to the login page, or an unexpected error
-  }
+  const auth = actionAuthResult(await getAdminContext());
+  return auth.ok ? auth : { ok: false, result: { ok: false, message: auth.message } };
 }
 
 function dbFailure(context: string, error: { code?: string; message?: string }): Failure {
@@ -92,7 +92,7 @@ export async function saveSeries(_prev: ActionState, formData: FormData): Promis
   }
 
   revalidateGallery({ series: [previousSlug, row.slug] });
-  redirect('/admin/series');
+  redirect(adminUrlWithFlash('/admin/series', { type: 'saved', slug: row.slug }));
 }
 
 export async function deleteSeries(id: string): Promise<ActionResult> {
@@ -120,7 +120,7 @@ export async function deleteSeries(id: string): Promise<ActionResult> {
   );
 
   revalidateGallery({ series: seriesSlugs, artworks: rows.map((r) => r.slug) });
-  redirect('/admin/series');
+  redirect(adminUrlWithFlash('/admin/series', { type: 'deleted', kind: 'series' }));
 }
 
 // ---------- artworks ----------
@@ -152,6 +152,22 @@ export async function saveArtwork(_prev: ActionState, formData: FormData): Promi
   if (!series.data) return { ok: false, message: FORM_ERROR_MESSAGE, fieldErrors: { seriesId: ['Choose a series'] } };
   const seriesSlug = (series.data as { slug: string }).slug;
 
+  if (row.is_secret) {
+    // The site shows exactly one secret work (`getSecretArtwork` takes the first), so allow only one.
+    let others = supabase.from('artworks').select('title').eq('is_secret', true);
+    if (parsed.id) others = others.neq('id', parsed.id);
+    const secret = await others.limit(1);
+    if (secret.error) return dbFailure('check secret work', secret.error);
+    const taken = ((secret.data ?? []) as { title: string }[])[0];
+    if (taken) {
+      return {
+        ok: false,
+        message: FORM_ERROR_MESSAGE,
+        fieldErrors: { isSecret: [`Another work is already the secret work: ${taken.title}. Unmark it first.`] },
+      };
+    }
+  }
+
   if (parsed.id && previous) {
     const { error } = await supabase.from('artworks').update(row).eq('id', parsed.id);
     if (error) return isUniqueViolation(error) ? slugTakenResult() : dbFailure('update artwork', error);
@@ -168,7 +184,7 @@ export async function saveArtwork(_prev: ActionState, formData: FormData): Promi
   }
 
   revalidateGallery({ series: [seriesSlug], artworks: [previous?.slug, row.slug] });
-  redirect(`/admin/artworks?series=${encodeURIComponent(row.series_id)}`);
+  redirect(adminUrlWithFlash('/admin/artworks', { type: 'saved', slug: row.slug }, { series: row.series_id }));
 }
 
 export async function deleteArtwork(id: string): Promise<ActionResult> {
@@ -191,7 +207,7 @@ export async function deleteArtwork(id: string): Promise<ActionResult> {
   );
 
   revalidateGallery({ artworks: rows.map((r) => r.slug) });
-  redirect(rows[0] ? `/admin/artworks?series=${encodeURIComponent(rows[0].series_id)}` : '/admin/artworks');
+  redirect(adminUrlWithFlash('/admin/artworks', { type: 'deleted', kind: 'artwork' }, { series: rows[0]?.series_id }));
 }
 
 // ---------- session ----------
@@ -199,7 +215,9 @@ export async function deleteArtwork(id: string): Promise<ActionResult> {
 export async function signOut(): Promise<void> {
   if (supabaseEnv()) {
     const supabase = await createSupabaseServerClient();
-    const { error } = await supabase.auth.signOut();
+    // Local scope clears this browser's cookies first and revokes best effort, so a network error cannot leave
+    // the session in place (the default global scope keeps it and the login page would bounce straight back).
+    const { error } = await supabase.auth.signOut({ scope: 'local' });
     if (error) console.warn('[admin] sign out failed:', error.message);
   }
   revalidatePath('/admin', 'layout');

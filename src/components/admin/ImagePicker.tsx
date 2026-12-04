@@ -17,8 +17,10 @@ export function ImagePicker({
   disabled,
   errors,
   hint,
+  note,
   onPick,
   onRemove,
+  removeLabel = 'Remove',
 }: {
   id: string;
   label: string;
@@ -30,12 +32,16 @@ export function ImagePicker({
   disabled?: boolean;
   errors?: string[];
   hint?: string;
+  /** Visible, announced notice about an automatic change (e.g. a blink frame that was dropped). */
+  note?: string | null;
   onPick: (file: File) => void;
+  /** Shown when there is a preview or an error, so a failed pick can be dismissed. */
   onRemove?: () => void;
+  removeLabel?: string;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const hasError = Boolean(errors?.length);
-  const describedBy = [hint ? `${id}-hint` : null, hasError ? `${id}-error` : null].filter(Boolean).join(' ') || undefined;
+  const describedBy = [hint ? `${id}-hint` : null, note ? `${id}-note` : null, hasError ? `${id}-error` : null].filter(Boolean).join(' ') || undefined;
 
   return (
     <div className={s.field}>
@@ -80,14 +86,19 @@ export function ImagePicker({
           >
             {previewUrl ? 'Replace image' : 'Choose image'}
           </button>
-          {onRemove && previewUrl ? (
-            <button type="button" className={s.textButton} onClick={onRemove} disabled={busy}>
-              Remove
+          {onRemove && (previewUrl || hasError) ? (
+            <button type="button" className={s.textButton} onClick={onRemove} disabled={busy || disabled}>
+              {removeLabel}
             </button>
           ) : null}
           {hint ? (
             <p id={`${id}-hint`} className={s.hint}>
               {hint}
+            </p>
+          ) : null}
+          {note ? (
+            <p id={`${id}-note`} className={s.hint} role="status">
+              {note}
             </p>
           ) : null}
           {hasError ? (

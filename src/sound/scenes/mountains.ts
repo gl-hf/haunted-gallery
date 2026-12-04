@@ -73,7 +73,8 @@ export const MOUNTAINS_SPEC: SceneSpec<MountainShot> = {
   shots: {
     eagle: eagleShot,
     birds: birdShot('chirps'),
-    gust: gustShot({ lo: 500, peak: 1900, gain: 0.8 }),
+    // 0.5 (was 0.8): bandpassed pink noise at 0.8 peaked near −10 dBFS; one-shots stay under ≈ −14 dBFS.
+    gust: gustShot({ lo: 500, peak: 1900, gain: 0.5 }),
     owl: owlShot,
   },
   weights: {

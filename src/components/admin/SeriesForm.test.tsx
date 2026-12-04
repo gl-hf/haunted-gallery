@@ -36,6 +36,14 @@ describe('SeriesForm', () => {
     expect(sent.get('id')).toBeNull();
   });
 
+  it('defaults a new series to the given order and keeps the stored one when editing', () => {
+    const { unmount } = render(<SeriesForm defaultSortOrder={5} />);
+    expect(screen.getByLabelText('Order')).toHaveValue(5);
+    unmount();
+    render(<SeriesForm defaultSortOrder={5} series={{ id: 'abc', slug: 's', title: 'T', overline: '', year: 2025, description: '', sortOrder: 1 }} />);
+    expect(screen.getByLabelText('Order')).toHaveValue(1);
+  });
+
   it('sends the id when editing', async () => {
     saveSeries.mockResolvedValue({ ok: false, message: 'x' });
     const { container } = render(

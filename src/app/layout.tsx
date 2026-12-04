@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
 import { Bebas_Neue, IBM_Plex_Mono, Newsreader } from 'next/font/google';
 import { themeBootScript } from '@/lib/theme';
+import { sceneBootScript } from '@/backdrop/enabled';
 import { THEME_COLOR_HAUNTED, THEME_COLOR_LIGHT } from '@/components/site/themeColor';
 import '@/styles/tokens.css';
 import './globals.css';
@@ -63,7 +64,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     >
       <head>
         {/* Sets data-theme / data-motion before first paint (no flash). Mirrors resolveTheme(). */}
-        <script dangerouslySetInnerHTML={{ __html: themeBootScript }} />
+        <script dangerouslySetInnerHTML={{ __html: themeBootScript + sceneBootScript }} />
       </head>
       <body>{children}</body>
     </html>

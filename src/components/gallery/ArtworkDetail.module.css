@@ -29,12 +29,6 @@
   margin-top: 18px;
 }
 
-.pageCount {
-  font-family: var(--font-serif);
-  font-size: var(--fs-body);
-  line-height: 1;
-}
-
 .monoLink {
   font-family: var(--font-mono);
   font-size: var(--fs-mono-link);

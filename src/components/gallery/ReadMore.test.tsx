@@ -30,6 +30,13 @@ describe('ReadMore', () => {
     expect(screen.queryByText(/word59/)).not.toBeInTheDocument();
   });
 
+  it('marks the cut with a single ellipsis', () => {
+    const { container } = render(<ReadMore text={LONG} limit={80} />);
+    const text = container.textContent ?? '';
+    expect(text).toContain('… Read more +');
+    expect(text).not.toContain('……');
+  });
+
   it('keeps paragraphs when expanded', async () => {
     const user = userEvent.setup();
     const { container } = render(<ReadMore text={`${LONG}\n\nSecond paragraph.`} limit={50} />);

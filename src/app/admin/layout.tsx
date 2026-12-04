@@ -20,7 +20,11 @@ export default async function AdminLayout({ children }: { children: ReactNode })
       <a className="skip-link" href="#admin-main">
         Skip to content
       </a>
-      <AdminHeader configured={ctx.status !== 'unconfigured'} signedIn={ctx.status === 'admin' || ctx.status === 'forbidden'} />
+      <AdminHeader
+        configured={ctx.status !== 'unconfigured'}
+        signedIn={ctx.status === 'admin' || ctx.status === 'forbidden'}
+        isAdmin={ctx.status === 'admin'}
+      />
       <main id="admin-main" className={s.main} tabIndex={-1}>
         {children}
       </main>

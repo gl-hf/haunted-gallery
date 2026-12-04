@@ -2,14 +2,20 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { DeleteButton } from '@/components/admin/DeleteButton';
 import { PageHead } from '@/components/admin/Field';
+import { FlashNotice } from '@/components/admin/FlashNotice';
 import { guardAdminPage } from '@/components/admin/guard';
+import { parseFlash } from '@/lib/admin/flash';
 import { SERIES_COLUMNS, seriesFromRow, type SeriesRow } from '@/lib/admin/rows';
 import { pad2 } from '@/lib/admin/format';
 import s from '@/components/admin/admin.module.css';
 
 export const metadata: Metadata = { title: 'Series' };
 
-export default async function AdminSeriesPage() {
+export default async function AdminSeriesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ saved?: string | string[]; deleted?: string | string[] }>;
+}) {
   const guard = await guardAdminPage();
   if (!guard.ok) return guard.view;
   const { supabase } = guard;
@@ -18,7 +24,12 @@ export default async function AdminSeriesPage() {
     supabase.from('series').select(SERIES_COLUMNS).order('sort_order').order('title'),
     supabase.from('artworks').select('series_id'),
   ]);
-  if (seriesRes.error || worksRes.error) throw new Error('Could not load series.');
+  const loadError = seriesRes.error ?? worksRes.error;
+  if (loadError) {
+    console.error('[admin] load series list failed:', loadError.code, loadError.message);
+    throw new Error('Could not load series.');
+  }
+  const flash = parseFlash(await searchParams);
 
   const series = ((seriesRes.data ?? []) as SeriesRow[]).map(seriesFromRow);
   const counts = new Map<string, number>();
@@ -35,6 +46,7 @@ export default async function AdminSeriesPage() {
           </Link>
         }
       />
+      <FlashNotice flash={flash} />
       {series.length === 0 ? (
         <div className={s.empty}>
           <p className={s.emptyText}>No series yet. Create one, then hang works in it.</p>

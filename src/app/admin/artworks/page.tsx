@@ -4,7 +4,9 @@ import { z } from 'zod';
 import { DeleteButton } from '@/components/admin/DeleteButton';
 import { PageHead } from '@/components/admin/Field';
 import { SeriesFilter } from '@/components/admin/SeriesFilter';
+import { FlashNotice } from '@/components/admin/FlashNotice';
 import { guardAdminPage } from '@/components/admin/guard';
+import { parseFlash } from '@/lib/admin/flash';
 import { ARTWORK_COLUMNS, artworkFromRow, type ArtworkRow } from '@/lib/admin/rows';
 import { loadSeriesOptions } from '@/lib/admin/queries';
 import { pad2 } from '@/lib/admin/format';
@@ -12,12 +14,18 @@ import s from '@/components/admin/admin.module.css';
 
 export const metadata: Metadata = { title: 'Artworks' };
 
-export default async function AdminArtworksPage({ searchParams }: { searchParams: Promise<{ series?: string | string[] }> }) {
+export default async function AdminArtworksPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ series?: string | string[]; saved?: string | string[]; deleted?: string | string[] }>;
+}) {
   const guard = await guardAdminPage();
   if (!guard.ok) return guard.view;
   const { supabase } = guard;
 
-  const raw = (await searchParams).series;
+  const params = await searchParams;
+  const flash = parseFlash(params);
+  const raw = params.series;
   const requested = Array.isArray(raw) ? raw[0] : raw;
   const series = await loadSeriesOptions(supabase);
   const filter = requested && z.guid().safeParse(requested).success && series.some((o) => o.id === requested) ? requested : null;
@@ -25,7 +33,10 @@ export default async function AdminArtworksPage({ searchParams }: { searchParams
   let query = supabase.from('artworks').select(ARTWORK_COLUMNS);
   if (filter) query = query.eq('series_id', filter);
   const { data, error } = await query.order('sort_order').order('title');
-  if (error) throw new Error('Could not load artworks.');
+  if (error) {
+    console.error('[admin] load artworks failed:', error.code, error.message);
+    throw new Error('Could not load artworks.');
+  }
 
   const titles = new Map(series.map((o) => [o.id, o.title]));
   const order = new Map(series.map((o, i) => [o.id, i]));
@@ -47,6 +58,7 @@ export default async function AdminArtworksPage({ searchParams }: { searchParams
           ) : null
         }
       />
+      <FlashNotice flash={flash} />
       <div className={s.toolbar}>
         <SeriesFilter series={series} value={filter} />
       </div>

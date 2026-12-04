@@ -12,7 +12,7 @@
 import { Component, Suspense, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ErrorInfo, type ReactNode } from 'react';
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { useCursor, useTexture } from '@react-three/drei';
-import { CircleGeometry, Color, CylinderGeometry, PlaneGeometry, SRGBColorSpace, Vector3, type Group, type Mesh, type Texture } from 'three';
+import { CircleGeometry, Color, CylinderGeometry, PlaneGeometry, SRGBColorSpace, TorusGeometry, Vector3, type Group, type Mesh, type Texture } from 'three';
 import type { SeriesWithWorks } from '@/lib/data/types';
 import { HauntedScene } from '@/haunted/three/HauntedScene';
 import { flashlightState } from '@/haunted/three/flashlightState';
@@ -25,6 +25,7 @@ import { useRevealTimeline } from '@/scene/reveal/useRevealTimeline';
 import { assignProps } from '@/scene/shell/mutate';
 import { parseCssColor, useSceneColors } from '@/scene/shell/sceneColors';
 import { useSceneStore } from '@/stores/scene';
+import { backdropLive } from '@/stores/backdrop';
 import { sound } from '@/sound';
 import { markReported, setPointer, startPush, stepRig, type HallRig } from './controls';
 import { buildNicheGeometry, buildPlacardGeometry } from './geometry';
@@ -214,6 +215,9 @@ function CameraRig({ layout, rig, report }: { layout: HallLayout; rig: HallRig; 
     const dist = v.pos.distanceTo(v.target) * (1 - 0.7 * c);
     applyParallax(v.target, rig.yaw, rig.lookX, rig.lookY, dist);
     applyCamera(state.camera, v.pos, v.target, WALK.fov + (FOCUS.fov - WALK.fov) * c);
+    // Panorama offset for the page backdrop (turns, wrapped 0..1). Plain mutation: no allocation, no setState.
+    const turns = rig.yaw / (Math.PI * 2);
+    backdropLive.pan = turns - Math.floor(turns);
 
     const heading = wrapAngle(rig.targetYaw);
     const seriesIndex = angleToSeriesIndex(heading, layout.seriesArcs);
@@ -273,7 +277,7 @@ function RevealDecor({ radius, height, progress, sparkleAt }: { radius: number; 
 }
 
 /** Reveal backdrop: the room materialises out of the preloader colour, then hands back to the theme colours. */
-function Backdrop({ reveal }: { reveal: RevealBoxes }) {
+function Backdrop({ reveal, transparent = true }: { reveal: RevealBoxes; transparent?: boolean }) {
   const scene = useThree((s) => s.scene);
   const colors = useSceneColors();
   const from = useMemo(() => {
@@ -285,6 +289,17 @@ function Backdrop({ reveal }: { reveal: RevealBoxes }) {
   useFrame(() => {
     if (done.current) return;
     const k = solidAt(reveal.room.current);
+    if (transparent) {
+      // Open roof: the canvas stays transparent (the page backdrop shows above the walls); only the fog fades.
+      const fog = scene.fog as { color?: Color } | null;
+      if (k >= 1) {
+        fog?.color?.copy(colors.hallFog);
+        done.current = true;
+        return;
+      }
+      fog?.color?.lerpColors(from, colors.hallFog, k);
+      return;
+    }
     if (k >= 1) {
       restoreBackdrop(scene, colors.bg, colors.hallFog);
       done.current = true;
@@ -316,9 +331,11 @@ function Room({
   const colors = useSceneColors();
   const R = layout.radius;
   const H = layout.wallHeight;
-  const textures = useMemo(() => createRoomTextures(colors, haunted), [colors, haunted]);
+  // Wall + niches take the 15 % scene tint (hallWallTinted); the textures regenerate once per theme/scene change.
+  const textures = useMemo(() => createRoomTextures({ ...colors, hallWall: colors.hallWallTinted }, haunted), [colors, haunted]);
   useEffect(() => () => disposeRoomTextures(textures), [textures]);
 
+  const corniceRef = useRef<Mesh>(null);
   const start = reduced ? 1 : 0;
   const wall = useRevealMaterial(textures.wall, { grid: [Math.round((Math.PI * 2 * R) / 1.25), 6], ambient: 0.03, lightRadius: 2.8, reveal: start });
   const floor = useRevealMaterial(textures.floor, { grid: [16, 16], ambient: 0.02, lightRadius: 2.6, reveal: start });
@@ -330,6 +347,7 @@ function Room({
       wall: new CylinderGeometry(R, R, H, 160, 1, true),
       floor: new CircleGeometry(R, 128),
       ceiling: new CircleGeometry(R, 128),
+      cornice: new TorusGeometry(R - 0.03, 0.035, 6, 160),
       niches: toBufferGeometry(buildNicheGeometry(layout)),
     }),
     [R, H, layout],
@@ -339,6 +357,7 @@ function Room({
       geo.wall.dispose();
       geo.floor.dispose();
       geo.ceiling.dispose();
+      geo.cornice.dispose();
       geo.niches.dispose();
     },
     [geo],
@@ -355,6 +374,8 @@ function Room({
     updateReveal(floor, room, t);
     updateReveal(ceiling, room, t);
     updateReveal(niches, nicheP, t);
+    // The cornice is a plain material: show it once the walls have turned solid.
+    if (corniceRef.current) corniceRef.current.visible = room >= 0.6;
     if (haunted) {
       const p = lightPoint();
       setRevealLight(wall, p);
@@ -373,7 +394,10 @@ function Room({
     <group onClick={click}>
       <mesh geometry={geo.wall} material={wall} position={[0, H / 2, 0]} renderOrder={0} />
       <mesh geometry={geo.floor} material={floor} rotation={[-Math.PI / 2, 0, 0]} renderOrder={0} />
-      <mesh geometry={geo.ceiling} material={ceiling} rotation={[Math.PI / 2, 0, 0]} position={[0, H, 0]} renderOrder={0} />
+      {/* Open roof: no ceiling mesh (the page backdrop shows above the walls); a thin cornice caps the wall top. */}
+      <mesh ref={corniceRef} geometry={geo.cornice} position={[0, H, 0]} rotation={[Math.PI / 2, 0, 0]} renderOrder={0} raycast={noRaycast} visible={reduced}>
+        <meshBasicMaterial color={colors.muted} toneMapped={false} />
+      </mesh>
       {/* Not raycast: the wall right behind catches clicks and the flashlight (saves ~5k triangle tests per ray). */}
       <mesh geometry={geo.niches} material={niches} renderOrder={1} raycast={noRaycast} />
     </group>

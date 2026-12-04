@@ -3,15 +3,18 @@ import { signOut } from '@/app/admin/actions';
 import { AdminNavLink } from './AdminNavLink';
 import s from './admin.module.css';
 
-/** Minimal admin header: mono brand, serif links, sign-out form (server action). */
-export function AdminHeader({ signedIn, configured }: { signedIn: boolean; configured: boolean }) {
+/**
+ * Minimal admin header: mono brand, serif links, sign-out form (server action).
+ * CRUD links only for admins (§11.3); a signed-in non-admin still gets Sign out.
+ */
+export function AdminHeader({ signedIn, configured, isAdmin }: { signedIn: boolean; configured: boolean; isAdmin: boolean }) {
   return (
     <header className={s.header}>
       <Link href="/admin" className={s.brand}>
         Haunted Gallery — Admin
       </Link>
       <nav className={s.nav} aria-label="Admin">
-        {signedIn && configured ? (
+        {isAdmin && configured ? (
           <>
             <AdminNavLink href="/admin/series">Series</AdminNavLink>
             <AdminNavLink href="/admin/artworks">Artworks</AdminNavLink>

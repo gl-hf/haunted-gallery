@@ -1,0 +1,147 @@
+﻿<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=IBM+Plex+Mono:wght@400;500&family=Newsreader:ital,wght@1,400&display=block" rel="stylesheet" />
+<style>
+  :root { --bg:#050505; --fg:#f2f2f0; --muted:#8a8a86; --accent:#9d86ff; --mat:#ecece9; --ink:#0c0c0c; }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { background:var(--bg); }
+  .art { position:relative; overflow:hidden; background:var(--bg); }
+  #cover { width:1500px; height:1000px; }
+  #mark { width:1024px; height:1024px; }
+  .ascii { position:absolute; inset:-10px; font:500 15px/18px 'IBM Plex Mono', monospace; color:var(--fg);
+           white-space:pre; opacity:.16; letter-spacing:1px;
+           -webkit-mask-image:radial-gradient(ellipse 55% 50% at 50% 34%, #000 0%, rgba(0,0,0,.35) 45%, transparent 75%); }
+  .light { position:absolute; inset:0;
+           background:radial-gradient(ellipse 42% 46% at 50% 33%, rgba(157,134,255,.20), rgba(157,134,255,.05) 45%, transparent 70%),
+                      radial-gradient(ellipse 120% 90% at 50% 40%, transparent 40%, rgba(0,0,0,.85) 100%); }
+  svg { position:absolute; inset:0; }
+  .title { position:absolute; left:0; right:0; top:575px; text-align:center; color:var(--fg);
+           font:400 228px/0.86 'Bebas Neue', sans-serif; letter-spacing:4px;
+           text-shadow:0 0 40px rgba(157,134,255,.25); }
+  .kicker { position:absolute; left:0; right:0; top:44px; text-align:center; color:var(--muted);
+            font:500 20px 'IBM Plex Mono', monospace; letter-spacing:6px; }
+  .kicker b { color:var(--accent); font-weight:500; }
+  .foot { position:absolute; left:70px; right:70px; bottom:58px; display:flex; justify-content:space-between;
+          color:var(--muted); font:500 19px 'IBM Plex Mono', monospace; letter-spacing:4px; }
+  .foot i { font:italic 400 30px 'Newsreader', serif; color:var(--fg); letter-spacing:0; margin-top:-8px; }
+  .rule { position:absolute; left:70px; right:70px; bottom:110px; height:1px; background:#262626; }
+</style>
+</head>
+<body>
+<div id="cover" class="art">
+  <div class="ascii" id="ascii-cover"></div>
+  <div class="light"></div>
+  <svg id="line" width="1500" height="1000" viewBox="0 0 1500 1000"></svg>
+  <div class="kicker">KIROWEEN 2026 <b>·</b> OPEN AFTER MIDNIGHT</div>
+  <div class="title">HAUNTED GALLERY</div>
+  <div class="rule"></div>
+  <div class="foot"><span>3D HALL · CLOTHESLINE · SOUND</span><i>catch all seven</i><span>SPIRITS 00 —— 07</span></div>
+</div>
+
+<div style="height:40px"></div>
+
+<div id="mark" class="art">
+  <div class="ascii" id="ascii-mark" style="-webkit-mask-image:radial-gradient(circle at 50% 52%, #000 0%, rgba(0,0,0,.3) 40%, transparent 62%)"></div>
+  <div class="light" style="background:radial-gradient(circle at 50% 52%, rgba(157,134,255,.24), rgba(157,134,255,.05) 40%, transparent 62%)"></div>
+  <svg id="markSvg" width="1024" height="1024" viewBox="0 0 1024 1024"></svg>
+</div>
+
+<script>
+  const NS = 'http://www.w3.org/2000/svg';
+  const BODY = 'M50 8 C26 8 13 26 13 50 V102 Q17.6 113 22.25 104 Q26.9 96 31.5 104 Q36.1 113 40.75 104 Q45.4 96 50 104 Q54.6 113 59.25 104 Q63.9 96 68.5 104 Q73.1 113 77.75 104 Q82.4 96 87 104 V50 C87 26 74 8 50 8 Z';
+  const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent && parent.appendChild(e); return e; };
+
+  // seeded random so renders are reproducible
+  let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const RAMP = ' .:-=+*#%@';
+  function ascii(id, cols, rows) {
+    let s = '';
+    for (let r = 0; r < rows; r++) { for (let c = 0; c < cols; c++) { const v = rnd(); s += v > .55 ? RAMP[1 + Math.floor(rnd() * 9)] : ' '; } s += '\n'; }
+    document.getElementById(id).textContent = s;
+  }
+  ascii('ascii-cover', 170, 60); ascii('ascii-mark', 116, 60);
+
+  function defs(svg) {
+    const d = el('defs', {}, svg);
+    const glow = el('filter', { id: 'glow', x: '-60%', y: '-60%', width: '220%', height: '220%' }, d);
+    el('feGaussianBlur', { stdDeviation: '6', result: 'b' }, glow);
+    const m = el('feMerge', {}, glow); el('feMergeNode', { in: 'b' }, m); el('feMergeNode', { in: 'SourceGraphic' }, m);
+    const soft = el('filter', { id: 'soft', x: '-50%', y: '-50%', width: '200%', height: '200%' }, d);
+    el('feGaussianBlur', { stdDeviation: '14' }, soft);
+    const sh = el('filter', { id: 'shadow', x: '-30%', y: '-30%', width: '160%', height: '160%' }, d);
+    el('feDropShadow', { dx: '0', dy: '18', stdDeviation: '18', 'flood-color': '#000', 'flood-opacity': '.9' }, sh);
+  }
+
+  function ghost(g, x, y, w, opts = {}) {
+    const s = w / 100, k = el('g', { transform: `translate(${x} ${y}) scale(${s})` }, g);
+    el('path', { d: BODY, fill: '#9d86ff', opacity: '.55', filter: 'url(#soft)' }, k);
+    el('path', { d: BODY, fill: '#f6f5ff' }, k);
+    el('path', { d: 'M30 26 C34 19 41 16 47 16', stroke: '#ffffff', 'stroke-width': '3', fill: 'none', 'stroke-linecap': 'round', opacity: '.9' }, k);
+    const ex = opts.look || 0;
+    el('ellipse', { cx: 38 + ex, cy: 50, rx: 5.6, ry: 8.4, fill: '#0c0c0c' }, k);
+    el('ellipse', { cx: 62 + ex, cy: 50, rx: 5.6, ry: 8.4, fill: '#0c0c0c' }, k);
+    return k;
+  }
+
+  function eyes(g, cx, cy, w) {
+    const s = w / 64, k = el('g', { transform: `translate(${cx - w / 2} ${cy - 12 * s}) scale(${s})`, filter: 'url(#glow)' }, g);
+    for (const x of [16, 48]) {
+      el('path', { d: `M${x - 11} 12 Q${x} 1 ${x + 11} 12 Q${x} 23 ${x - 11} 12 Z`, fill: '#e9e4ff' }, k);
+      el('circle', { cx: x + 2, cy: 12, r: 4.2, fill: '#050505' }, k);
+    }
+  }
+
+  // one print hanging from a clip: mat + dark image area + content callback
+  function print(g, x, y, w, h, angle, content) {
+    const p = el('g', { transform: `translate(${x} ${y}) rotate(${angle})` }, g);
+    const body = el('g', { filter: 'url(#shadow)' }, p);
+    el('rect', { x: -w / 2, y: 6, width: w, height: h, fill: '#ecece9' }, body);
+    const m = Math.round(w * 0.07);
+    const clipId = 'c' + Math.random().toString(36).slice(2);
+    el('clipPath', { id: clipId }, p).appendChild(el('rect', { x: -w / 2 + m, y: 6 + m, width: w - 2 * m, height: h - 2 * m * 1.6 }));
+    const inner = el('g', { 'clip-path': `url(#${clipId})` }, p);
+    el('rect', { x: -w / 2 + m, y: 6 + m, width: w - 2 * m, height: h - 2 * m * 1.6, fill: '#0c0c0c' }, inner);
+    content(inner, { x0: -w / 2 + m, y0: 6 + m, iw: w - 2 * m, ih: h - 2 * m * 1.6 });
+    // clip (clothes peg)
+    el('rect', { x: -7, y: -14, width: 14, height: 34, rx: 3, fill: '#ededed' }, p);
+    el('rect', { x: -7, y: 2, width: 14, height: 3, fill: '#8a8a87' }, p);
+    return p;
+  }
+
+  // ---------- cover ----------
+  const svg = document.getElementById('line'); defs(svg);
+  const P0 = [-30, 78], C = [750, 300], P2 = [1530, 78];
+  const B = (t) => [(1 - t) ** 2 * P0[0] + 2 * (1 - t) * t * C[0] + t * t * P2[0], (1 - t) ** 2 * P0[1] + 2 * (1 - t) * t * C[1] + t * t * P2[1]];
+  const slope = (t) => { const dx = 2 * (1 - t) * (C[0] - P0[0]) + 2 * t * (P2[0] - C[0]); const dy = 2 * (1 - t) * (C[1] - P0[1]) + 2 * t * (P2[1] - C[1]); return Math.atan2(dy, dx) * 180 / Math.PI; };
+  el('path', { d: `M${P0} Q${C} ${P2}`, stroke: '#8a8a87', 'stroke-width': '2.2', fill: 'none' }, svg);
+
+  const content = {
+    lines: (g, r) => { for (let i = 0; i < 9; i++) el('rect', { x: r.x0 + 14, y: r.y0 + 18 + i * 17, width: (r.iw - 28) * (0.35 + ((i * 37) % 60) / 100), height: 4, fill: '#4a4a47' }, g); el('text', { x: r.x0 + 14, y: r.y0 + r.ih - 16, fill: '#8a8a86', 'font-family': 'IBM Plex Mono', 'font-size': 12 }, g).textContent = '## requirements'; },
+    eyes: (g, r) => eyes(g, r.x0 + r.iw / 2, r.y0 + r.ih * 0.46, r.iw * 0.62),
+    ghost: (g, r) => { el('circle', { cx: r.x0 + r.iw / 2, cy: r.y0 + r.ih * .5, r: r.iw * .45, fill: '#9d86ff', opacity: '.16', filter: 'url(#soft)' }, g); ghost(g, r.x0 + r.iw * .16, r.y0 + r.ih * .14, r.iw * .68, { look: 2 }); },
+    portrait: (g, r) => { const cx = r.x0 + r.iw / 2; el('circle', { cx, cy: r.y0 + r.ih * .36, r: r.iw * .2, fill: '#262626' }, g); el('path', { d: `M${r.x0 + r.iw * .14} ${r.y0 + r.ih} Q${cx} ${r.y0 + r.ih * .42} ${r.x0 + r.iw * .86} ${r.y0 + r.ih} Z`, fill: '#262626' }, g); eyes(g, cx, r.y0 + r.ih * .36, r.iw * .22); },
+    moon: (g, r) => { el('circle', { cx: r.x0 + r.iw * .6, cy: r.y0 + r.ih * .38, r: r.iw * .24, fill: '#cfd6ff', filter: 'url(#glow)' }, g); el('circle', { cx: r.x0 + r.iw * .7, cy: r.y0 + r.ih * .33, r: r.iw * .22, fill: '#0c0c0c' }, g); for (let i = 0; i < 5; i++) el('rect', { x: r.x0 + i * r.iw / 5 + 4, y: r.y0 + r.ih * (.7 - (i % 2) * .08), width: r.iw / 5 - 8, height: r.ih, fill: '#1a1a1c' }, g); },
+  };
+  const prints = [
+    [0.11, 150, 196, 'lines', 3], [0.29, 176, 228, 'moon', -2], [0.5, 236, 316, 'ghost', 0], [0.71, 176, 228, 'portrait', 2.5], [0.89, 150, 196, 'eyes', -3],
+  ];
+  for (const [t, w, h, kind, sway] of prints) { const [x, y] = B(t); print(svg, x, y, w, h, slope(t) * 0.6 + sway, content[kind]); }
+
+  // ---------- square mark ----------
+  const ms = document.getElementById('markSvg'); defs(ms);
+  el('path', { d: 'M-20 150 Q512 250 1044 150', stroke: '#8a8a87', 'stroke-width': '4', fill: 'none' }, ms);
+  print(ms, 512, 200, 450, 580, 0, (g, r) => {
+    el('circle', { cx: r.x0 + r.iw / 2, cy: r.y0 + r.ih * .5, r: r.iw * .46, fill: '#9d86ff', opacity: '.22', filter: 'url(#soft)' }, g);
+    ghost(g, r.x0 + r.iw * .17, r.y0 + r.ih * .16, r.iw * .66, { look: 2 });
+  });
+  // bigger peg for the icon
+  el('rect', { x: 512 - 13, y: 200 - 26, width: 26, height: 62, rx: 5, fill: '#ededed' }, ms);
+  el('rect', { x: 512 - 13, y: 200 + 4, width: 26, height: 5, fill: '#8a8a87' }, ms);
+  const tx = el('text', { x: 512, y: 920, 'text-anchor': 'middle', fill: '#f2f2f0', 'font-family': 'Bebas Neue', 'font-size': 104, 'letter-spacing': 6 }, ms);
+  tx.textContent = 'HAUNTED GALLERY';
+</script>
+</body>
+</html>

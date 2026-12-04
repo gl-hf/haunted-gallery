@@ -62,8 +62,28 @@ export const getAdminContext = cache(async (): Promise<AdminContext> => {
   return isAdmin ? { status: 'admin', user: data.user, supabase } : { status: 'forbidden', user: data.user };
 });
 
+/** Shown by server actions when the session ran out mid-edit (the form is kept, no redirect). */
+export const SESSION_EXPIRED_MESSAGE = 'Your session expired. Sign in again in another tab, then save.';
+
 /**
- * For server components and actions. Anonymous visitors are redirected to the login page;
+ * For server actions: the admin session, or a message to return to the form.
+ * Never redirects, so an expired session does not throw away what the admin typed.
+ */
+export function actionAuthResult(ctx: AdminContext): { ok: true; supabase: AdminSupabase } | { ok: false; message: string } {
+  switch (ctx.status) {
+    case 'unconfigured':
+      return { ok: false, message: MESSAGES.unconfigured };
+    case 'anonymous':
+      return { ok: false, message: SESSION_EXPIRED_MESSAGE };
+    case 'forbidden':
+      return { ok: false, message: MESSAGES.forbidden };
+    case 'admin':
+      return { ok: true, supabase: ctx.supabase };
+  }
+}
+
+/**
+ * For server components. Anonymous visitors are redirected to the login page;
  * signed-in non-admins and static mode throw `AdminAuthError`.
  */
 export async function requireAdmin(): Promise<{ user: User; supabase: AdminSupabase }> {

@@ -6,6 +6,7 @@ import { ThemeHydrator } from '@/components/site/ThemeHydrator';
 import { EntryGate } from '@/scene/shell/EntryGate';
 import { HauntedOverlay } from '@/haunted/HauntedOverlay';
 import { SoundBridge } from '@/sound/SoundBridge';
+import { BackdropHost } from '@/backdrop/BackdropHost';
 
 /**
  * Public site shell. Full-viewport scene pages mark their stage with `data-fullbleed`;
@@ -16,6 +17,7 @@ export default function SiteLayout({ children }: { children: ReactNode }) {
     <>
       <ThemeHydrator />
       <Header />
+      <BackdropHost />
       <main id="main" tabIndex={-1}>
         {children}
       </main>

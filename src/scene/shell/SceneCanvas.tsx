@@ -56,6 +56,11 @@ export interface SceneCanvasProps {
   className?: string;
   /** Accessible name for the canvas region. */
   label?: string;
+  /**
+   * Transparent canvas (gl alpha, no scene.background) so the page backdrop (`BackdropHost`) shows through
+   * where nothing is drawn. Fog still applies to geometry.
+   */
+  transparent?: boolean;
   /** Escape hatch for any other R3F Canvas prop (onPointerMissed, shadows, flat, ...). */
   canvasProps?: Omit<CanvasProps, 'children' | 'dpr' | 'gl' | 'frameloop' | 'camera'>;
 }
@@ -67,7 +72,10 @@ function subscribeVisibility(cb: () => void) {
 const getHidden = () => document.hidden;
 const getHiddenServer = () => false;
 
-export function SceneCanvas({ children, fog, bloom = false, camera, frameloop = 'auto', className, label, canvasProps }: SceneCanvasProps) {
+const GL_OPAQUE = { antialias: true, powerPreference: 'high-performance', alpha: false } as const;
+const GL_TRANSPARENT = { antialias: true, powerPreference: 'high-performance', alpha: true, premultipliedAlpha: true } as const;
+
+export function SceneCanvas({ children, fog, bloom = false, camera, frameloop = 'auto', className, label, transparent = false, canvasProps }: SceneCanvasProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const invalidateRef = useRef<RootState['invalidate'] | null>(null);
   const hidden = useSyncExternalStore(subscribeVisibility, getHidden, getHiddenServer);
@@ -115,17 +123,17 @@ export function SceneCanvas({ children, fog, bloom = false, camera, frameloop = 
   );
 
   return (
-    <div ref={rootRef} className={[s.sceneRoot, className].filter(Boolean).join(' ')} data-testid="scene-root" data-frameloop={resolved} role={label ? 'img' : undefined} aria-label={label}>
+    <div ref={rootRef} className={[s.sceneRoot, transparent ? s.transparent : '', className].filter(Boolean).join(' ')} data-testid="scene-root" data-frameloop={resolved} role={label ? 'img' : undefined} aria-label={label}>
       <Canvas
         flat
         {...canvasProps}
         dpr={[1, 1.5]}
-        gl={{ antialias: true, powerPreference: 'high-performance', alpha: false }}
+        gl={transparent ? GL_TRANSPARENT : GL_OPAQUE}
         frameloop={resolved}
         camera={camera}
         onCreated={onCreated}
       >
-        <SceneEnvironment fog={fog} frameloop={resolved} />
+        <SceneEnvironment fog={fog} frameloop={resolved} transparent={transparent} />
         <AdaptiveDpr pixelated />
         <Suspense fallback={null}>{children}</Suspense>
         {bloom && !reduced ? <RevealBloom /> : null}
@@ -135,7 +143,8 @@ export function SceneCanvas({ children, fog, bloom = false, camera, frameloop = 
 }
 
 /** Background, fog, loading report, and a render kick whenever the loop mode changes. */
-function SceneEnvironment({ fog, frameloop }: { fog?: [number, number]; frameloop: string }) {
+function SceneEnvironment({ fog, frameloop, transparent }: { fog?: [number, number]; frameloop: string; transparent: boolean }) {
+  const gl = useThree((st) => st.gl);
   const scene = useThree((st) => st.scene);
   const invalidate = useThree((st) => st.invalidate);
   const colors = useSceneColors();
@@ -144,15 +153,16 @@ function SceneEnvironment({ fog, frameloop }: { fog?: [number, number]; frameloo
   useSceneLoading();
 
   useLayoutEffect(() => {
+    if (transparent) gl.setClearColor(0x000000, 0); // token-guard-ignore (fully transparent clear, not a theme colour)
     assignProps(scene, {
-      background: colors.bg,
+      background: transparent ? null : colors.bg,
       fog: near !== undefined && far !== undefined ? new Fog(colors.hallFog, near, far) : null,
     });
     invalidate();
     return () => {
       assignProps(scene, { background: null, fog: null });
     };
-  }, [scene, colors, near, far, invalidate]);
+  }, [scene, gl, colors, near, far, invalidate, transparent]);
 
   useEffect(() => {
     invalidate();
