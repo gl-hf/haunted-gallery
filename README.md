@@ -1,5 +1,7 @@
 # Haunted Gallery — Kiroween 2026
 
+**Live demo: https://haunted-gallery05.vercel.app** (no login, no setup)
+
 A gallery platform where artists exhibit works grouped into series. The layout is quiet and editorial, the
 motion and sound are cinematic, and at midnight the whole museum turns into a haunted one.
 
