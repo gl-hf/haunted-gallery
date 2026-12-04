@@ -16,7 +16,7 @@ Costume Contest
 
 ## Try it out
 
-- Live demo: <VERCEL URL>
+- Live demo: https://haunted-gallery05.vercel.app
 - Code: https://github.com/gl-hf/haunted-gallery
 - Video: <YOUTUBE URL>
 
