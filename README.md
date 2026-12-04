@@ -13,6 +13,17 @@ motion and sound are cinematic, and at midnight the whole museum turns into a ha
   local midnight; the theme toggle is always available.
 - **Admin** — Supabase login and CRUD for series and artworks with client-side WebP resizing.
 
+Kiroween 2026 category: **Costume Contest**. The live demo runs on the bundled seed, so it needs no login and no setup.
+
+| | |
+|---|---|
+| ![The curved gallery hall by day](docs/screenshots/hall.webp) | ![Haunted mode: the hall draws itself as a wireframe before turning solid](docs/screenshots/hall-haunted-reveal.webp) |
+| Index: the curved hall. Scroll or drag to walk round. | Haunted mode: the hall is redrawn as a wireframe, then turns solid. |
+| ![A series hanging on the clothesline](docs/screenshots/clothesline.webp) | ![An artwork page in haunted mode, with a ghost peeking out](docs/screenshots/artwork-haunted.webp) |
+| Series: prints on a swaying clothesline, with a SWAY slider. | Artwork page at night: watching eyes, and a ghost to catch. |
+| ![The secret artwork, unlocked after catching all seven ghosts](docs/screenshots/secret.webp) | |
+| `/secret` after catching all 7 ghosts: `SPIRITS 07 —— 07`. | |
+
 ## Quick start
 
 ```bash
@@ -62,10 +73,14 @@ npm run seed:supabase   # upload seed content to Supabase (needs SUPABASE_SERVIC
 
 1. Create a free Supabase project.
 2. Run `supabase/migrations/0001_init.sql` in the SQL editor (tables, RLS, `is_admin()`, `artworks` storage bucket).
-3. Create a user under Authentication → Users, then `insert into admins(user_id) values ('<user uuid>');`.
-4. Copy `.env.example` to `.env.local` and fill `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`
-   (and `SUPABASE_SERVICE_ROLE_KEY` for the seed script only).
-5. `npm run seed:supabase`, then sign in at `/admin/login`.
+3. Turn off public sign-ups (Authentication → Sign In / Providers → "Allow new users to sign up"), create a user under
+   Authentication → Users, then
+   `insert into public.admins (user_id) select id from auth.users where email = 'you@example.com';`.
+4. Copy `.env.example` to `.env.local` and fill `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
+   (preferred; older projects can use the legacy `NEXT_PUBLIC_SUPABASE_ANON_KEY` instead), plus
+   `SUPABASE_SERVICE_ROLE_KEY` for the seed script only.
+5. `npm run seed:supabase`, then sign in at `/admin/login`. Once Supabase is configured the public site reads **only**
+   from Supabase, so skipping this step leaves the gallery empty.
 
 Without these variables the public site uses `seed/seed.json` and `/admin` explains how to wake it up.
 Details: `supabase/README.md`.
@@ -73,20 +88,103 @@ Details: `supabase/README.md`.
 ## Deploy (Vercel, free)
 
 1. Push the repo to GitHub and import it in Vercel (framework preset: Next.js, no settings needed).
-2. Optional: add the two `NEXT_PUBLIC_SUPABASE_*` variables (and `NEXT_PUBLIC_SITE_URL`) in Project → Settings →
-   Environment Variables. Never add the service role key to Vercel.
+2. Optional: add `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (or the legacy
+   `NEXT_PUBLIC_SUPABASE_ANON_KEY`), and `NEXT_PUBLIC_SITE_URL`, in Project → Settings → Environment Variables.
+   Never add the service role key to Vercel.
 3. Deploy. Every page is statically generated and revalidated every 60 s, so admin edits appear without a redeploy.
 
 ## How Kiro was used
 
-- **Specs** — `.kiro/specs/gallery-core`, `immersive-scene`, `haunted-mode`: EARS requirements, design docs with
-  diagrams and decisions, and dependency-annotated task lists.
-- **Steering** — `.kiro/steering/`: `product`, `tech`, `structure` (always), `design-system` (on `.tsx/.css`),
-  `three-performance` (on `src/scene/**`), `haunted-mode` (on `src/haunted/**`, `src/sound/**`), `kiro-workflow` (manual).
-- **Hooks** — `.kiro/hooks/haunted-gallery.json`: `lint-on-save`, `token-guard`, `motion-and-sound-review` (agent prompt),
-  `test-after-task`, `typecheck-on-stop`. Commands are plain Node scripts in `scripts/hooks/`.
-- **Parallel waves** — tasks were grouped into waves of independent work owned by separate sub-agents, coordinated through
-  contract files (types, schemas, tokens, sound API, haunted contracts) and `docs/AGENT_BRIEF.md`.
+Everything in this repository was built with Kiro. Every change went through specs, steering, hooks and
+parallel sub-agents. All of it is checked in under [`.kiro/`](.kiro).
+
+### Spec-driven development
+
+The product is split into three specs, each with `requirements.md`, `design.md` and `tasks.md`:
+
+| Spec | Scope | Size |
+|---|---|---|
+| [`gallery-core`](.kiro/specs/gallery-core) | data model, repository adapters, Supabase + RLS, pages, search, admin, deploy | 14 user stories, 75 EARS criteria, 14 tasks |
+| [`immersive-scene`](.kiro/specs/immersive-scene) | preloader, sound gate, 3D shell + 2D fallback, reveal shader, hall, clothesline, sound engine | 12 stories, 73 criteria, 13 tasks |
+| [`haunted-mode`](.kiro/specs/haunted-mode) | haunted theme, midnight switch, flashlight, 7 ghosts, eyes, blinking portraits, secret | 10 stories, 58 criteria, 12 tasks |
+
+- **Requirements** use numbered EARS criteria (`WHEN … THE SYSTEM SHALL …`), so every behaviour has an ID such as
+  `4.6`.
+- **Design docs** have mermaid diagrams (8 across the three specs), a decision table with the reason for each choice,
+  and a testing section.
+- **Tasks** list `_Requirements: x.y_` and `Depends on:` for each item and are grouped into waves A–G
+  ([`kiro-workflow.md`](.kiro/steering/kiro-workflow.md)). Tasks in one wave own disjoint files, so they can run at the
+  same time.
+
+How this compared with vibe coding: the spec was the contract between agents. A sub-agent building the ghosts only
+needed `haunted-mode` requirements 4.x and `src/haunted/contracts.ts`, not the whole conversation. Requirement IDs also
+made review mechanical: a task names the criteria it covers, and pure logic (hall layout, catenary rope, ghost flee
+steering, midnight scheduler, theme resolution) has property tests with fast-check (29 files). The cost was up-front
+time, which is why small fixes went through vibe coding instead.
+
+### Vibe coding
+
+Conversational sessions handled work that is easier to tune by feel than to specify:
+
+- **Sound levels.** Kiro wrote [`scripts/probe-sound.mjs`](scripts/probe-sound.mjs), which taps every connection to the
+  `AudioContext` output with an `AnalyserNode` and logs RMS levels through a scripted visit. The music and room beds
+  measured about −43 dBFS, too quiet for laptop speakers, so they were raised by about 8 dB behind the limiter
+  (`src/sound/engine.ts`).
+- **Sound after reload.** A visitor who chose sound lost it after a reload, because the gate is skipped once entered.
+  Kiro traced this to the browser's gesture requirement and added `resumeFromGesture`, which also resumes a context the
+  OS suspended. Tests are in `SoundManager.test.ts`.
+- **Supabase key formats.** New Supabase projects issue `sb_publishable_…` keys instead of JWT anon keys. Kiro made
+  `src/lib/supabase/env.ts` accept both and updated the docs and tests.
+
+### Steering
+
+Seven files in [`.kiro/steering/`](.kiro/steering), using all three inclusion modes:
+
+| File | Inclusion | What it keeps consistent |
+|---|---|---|
+| `product.md`, `tech.md`, `structure.md` | always | users, demo story, non-goals; stack and hard rules; file layout and contract files |
+| `design-system.md` | fileMatch `src/**/*.tsx`, `src/**/*.css` | tokens only, type scale, layout measurements, motion |
+| `three-performance.md` | fileMatch `src/scene/**` | no allocations in `useFrame`, `dpr ≤ 1.5`, idle frameloop, 2D fallback |
+| `haunted-mode.md` | fileMatch `src/haunted/**`, `src/sound/**` | audio opt-in, effect budgets, storage keys, demo flags |
+| `kiro-workflow.md` | manual (`#kiro-workflow`) | specs, waves, hooks, definition of done |
+
+The biggest gain came from path-scoped steering. Rules about R3F frame budgets or the audio opt-in only load when Kiro
+touches those folders, so the always-on context stays short and the specific rules are present when they matter. The
+`tech.md` rules ("never import `tone` before the sound gate", "every 3D view has a 2D fallback") are short enough to be
+followed on every edit.
+
+### Agent hooks
+
+Five hooks in [`.kiro/hooks/haunted-gallery.json`](.kiro/hooks/haunted-gallery.json). Command hooks call
+dependency-free Node scripts in [`scripts/hooks/`](scripts/hooks) that read the hook event from STDIN, so the same checks
+also run from a terminal.
+
+| Hook | Trigger | Action | Why |
+|---|---|---|---|
+| `lint-on-save` | file save `\.(ts\|tsx\|mjs)$` | `eslint --fix` on the saved file; remaining problems go back to the agent | parallel agents never leave lint debt for each other |
+| `token-guard` | file save in `src/` | flags raw hex/rgb colours outside `src/styles/tokens.css` | the haunted theme is a token swap, so one stray colour breaks it. The guard has its own tests (`token-guard.test.mts`) |
+| `motion-and-sound-review` | file save in `src/scene`, `src/haunted`, `src/sound` | agent prompt: re-check reduced motion, sound opt-in, no allocations in `useFrame`, tokens | these rules are easy to break and hard to see in a diff |
+| `test-after-task` | spec task completed | `vitest run` | a task is not done until the suite is green |
+| `typecheck-on-stop` | agent stop | `tsc --noEmit` | catches cross-agent breakage at the end of every turn |
+
+`typecheck-on-stop` paid off during the final day. Two sessions edited the admin and gallery code at the same time, and
+the hook reported a prop added on one side before the other (`nextSortOrders`) and a duplicated import (`pad2`) before
+either reached a commit.
+
+### Parallel sub-agents
+
+Waves of tasks were executed by separate sub-agents at the same time. Three things kept them from colliding:
+
+- **Contract files** define module boundaries and may only change additively: `src/lib/data/types.ts`,
+  `src/lib/data/schemas.ts`, `src/lib/theme.ts`, `src/sound/types.ts`, `src/haunted/contracts.ts`,
+  `src/components/ui/primitives.tsx`, `src/styles/tokens.css` (listed in `structure.md`).
+- **[`docs/AGENT_BRIEF.md`](docs/AGENT_BRIEF.md)** gives every sub-agent the same ground rules: own files only, no
+  `npm install`, no builds or Playwright during a wave, run only your own tests.
+- **Hooks** run the same checks for every agent, so quality does not depend on which agent wrote the code.
+
+### MCP
+
+Not used in this project.
 
 ## Demo video shot list (~2 min)
 
