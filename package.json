@@ -13,7 +13,8 @@
     "test:watch": "vitest",
     "e2e": "playwright test",
     "seed:art": "tsx scripts/generate-seed-art.ts",
-    "seed:supabase": "tsx scripts/seed-supabase.ts"
+    "seed:supabase": "tsx scripts/seed-supabase.ts",
+    "setup:judge": "tsx scripts/setup-judge-demo.ts"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.9",

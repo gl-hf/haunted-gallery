@@ -22,6 +22,11 @@ export default async function AdminLayout({ children }: { children: ReactNode })
       </a>
       <AdminHeader configured={ctx.status !== 'unconfigured'} signedIn={ctx.status === 'admin' || ctx.status === 'forbidden'} />
       <main id="admin-main" className={s.main} tabIndex={-1}>
+        {ctx.status === 'admin' && ctx.role === 'demo' ? (
+          <p className={s.demoBanner} role="note" data-testid="demo-banner">
+            Demo account — add series and works, edit or delete your own. The original exhibition is protected.
+          </p>
+        ) : null}
         {children}
       </main>
     </div>

@@ -780,3 +780,14 @@ html:has(.root) {
     font-size: var(--fs-ui);
   }
 }
+
+/* Shared judge demo account notice (layout.tsx). */
+.demoBanner {
+  composes: mono;
+  margin: 0 0 24px;
+  padding: 10px 14px;
+  border: var(--bw-hair) solid var(--hairline);
+  border-radius: var(--r-card);
+  background: var(--surface);
+  color: var(--muted);
+}

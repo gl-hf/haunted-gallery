@@ -90,7 +90,8 @@ Details: `supabase/README.md`.
 1. Push the repo to GitHub and import it in Vercel (framework preset: Next.js, no settings needed).
 2. Optional: add `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (or the legacy
    `NEXT_PUBLIC_SUPABASE_ANON_KEY`), and `NEXT_PUBLIC_SITE_URL`, in Project → Settings → Environment Variables.
-   Never add the service role key to Vercel.
+   Never add the service role key to Vercel. For the public judge demo account also add `CRON_SECRET`
+   (see `supabase/README.md`, step 6); `vercel.json` schedules the daily `/api/keepalive`.
 3. Deploy. Every page is statically generated and revalidated every 60 s, so admin edits appear without a redeploy.
 
 ## How Kiro was used

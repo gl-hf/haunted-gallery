@@ -6,7 +6,8 @@
  */
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { AdminAuthError, requireAdmin, type AdminSupabase } from '@/lib/admin/auth';
+import { AdminAuthError, requireAdmin, type AdminRole, type AdminSupabase } from '@/lib/admin/auth';
+import { DEMO_MESSAGES, demoSeedBlock, type DemoAction } from '@/lib/admin/demo';
 import {
   FORM_ERROR_MESSAGE,
   isUniqueViolation,
@@ -29,10 +30,10 @@ type Failure = Extract<ActionResult, { ok: false }>;
 const GENERIC_ERROR = 'Something went wrong while saving. Please try again.';
 const idSchema = z.guid();
 
-async function authorize(): Promise<{ ok: true; supabase: AdminSupabase } | { ok: false; result: Failure }> {
+async function authorize(): Promise<{ ok: true; supabase: AdminSupabase; role: AdminRole } | { ok: false; result: Failure }> {
   try {
-    const { supabase } = await requireAdmin();
-    return { ok: true, supabase };
+    const { supabase, role } = await requireAdmin();
+    return { ok: true, supabase, role };
   } catch (e) {
     if (e instanceof AdminAuthError) return { ok: false, result: { ok: false, message: e.message } };
     throw e; // redirect() to the login page, or an unexpected error
@@ -43,6 +44,21 @@ function dbFailure(context: string, error: { code?: string; message?: string }):
   // Codes and messages only: never log tokens or request bodies.
   console.error(`[admin] ${context} failed:`, error.code ?? 'unknown', error.message ?? '');
   return { ok: false, message: GENERIC_ERROR };
+}
+
+/** For the demo account: a message when the target row belongs to the protected seed exhibition (RLS enforces it too). */
+async function demoBlock(
+  supabase: AdminSupabase,
+  role: AdminRole,
+  table: 'series' | 'artworks',
+  id: string,
+  action: DemoAction,
+): Promise<Failure | null> {
+  if (role !== 'demo') return null;
+  const { data, error } = await supabase.from(table).select('is_seed').eq('id', id).maybeSingle();
+  if (error) return dbFailure(`check ${table} seed flag`, error);
+  const message = demoSeedBlock(role, data as { is_seed: boolean } | null, action);
+  return message ? { ok: false, message } : null;
 }
 
 function storagePrefix(): string | null {
@@ -80,6 +96,8 @@ export async function saveSeries(_prev: ActionState, formData: FormData): Promis
   let previousSlug: string | null = null;
 
   if (parsed.id) {
+    const blocked = await demoBlock(supabase, auth.role, 'series', parsed.id, 'edit');
+    if (blocked) return blocked;
     const before = await supabase.from('series').select('slug').eq('id', parsed.id).maybeSingle();
     if (before.error) return dbFailure('load series', before.error);
     if (!before.data) return { ok: false, message: 'This series no longer exists.' };
@@ -100,6 +118,8 @@ export async function deleteSeries(id: string): Promise<ActionResult> {
   if (!auth.ok) return auth.result;
   if (!idSchema.safeParse(id).success) return { ok: false, message: 'This series no longer exists.' };
   const { supabase } = auth;
+  const blocked = await demoBlock(supabase, auth.role, 'series', id, 'delete');
+  if (blocked) return blocked;
 
   const works = await supabase.from('artworks').select('slug, image_url, thumb_url, blink_url').eq('series_id', id);
   if (works.error) return dbFailure('load series works', works.error);
@@ -136,6 +156,8 @@ export async function saveArtwork(_prev: ActionState, formData: FormData): Promi
   let previous: PreviousRow | null = null;
   const rawId = text(formData, 'id').trim();
   if (rawId && idSchema.safeParse(rawId).success) {
+    const blocked = await demoBlock(supabase, auth.role, 'artworks', rawId, 'edit');
+    if (blocked) return blocked;
     const before = await supabase.from('artworks').select('slug, image_url, thumb_url, blink_url').eq('id', rawId).maybeSingle();
     if (before.error) return dbFailure('load artwork', before.error);
     if (!before.data) return { ok: false, message: 'This artwork no longer exists.' };
@@ -147,6 +169,9 @@ export async function saveArtwork(_prev: ActionState, formData: FormData): Promi
   if (!parsed.ok) return parsed.result;
   const row = artworkToRow(parsed.data);
 
+  if (auth.role === 'demo' && row.is_secret) {
+    return { ok: false, message: FORM_ERROR_MESSAGE, fieldErrors: { isSecret: [DEMO_MESSAGES.secret] } };
+  }
   const series = await supabase.from('series').select('slug').eq('id', row.series_id).maybeSingle();
   if (series.error) return dbFailure('load series', series.error);
   if (!series.data) return { ok: false, message: FORM_ERROR_MESSAGE, fieldErrors: { seriesId: ['Choose a series'] } };
@@ -176,6 +201,8 @@ export async function deleteArtwork(id: string): Promise<ActionResult> {
   if (!auth.ok) return auth.result;
   if (!idSchema.safeParse(id).success) return { ok: false, message: 'This artwork no longer exists.' };
   const { supabase } = auth;
+  const blocked = await demoBlock(supabase, auth.role, 'artworks', id, 'delete');
+  if (blocked) return blocked;
 
   const deleted = await supabase.from('artworks').delete().eq('id', id).select('slug, series_id, image_url, thumb_url, blink_url');
   if (deleted.error) return dbFailure('delete artwork', deleted.error);

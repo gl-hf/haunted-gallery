@@ -1,4 +1,5 @@
 import type { Repository } from './types';
+import { withFallback } from './fallback';
 import { createStaticRepository } from './static';
 import { createSupabaseRepository } from './supabase';
 
@@ -11,11 +12,12 @@ let cached: Repository | null = null;
 
 /**
  * Picks the data adapter: Supabase when configured, the bundled static seed otherwise.
- * The site must always work with the static adapter (offline dev, tests, demo safety).
+ * The site must always work with the static adapter (offline dev, tests, demo safety). When Supabase is configured but
+ * errors or does not answer in time, each read falls back to the static seed (see withFallback in ./fallback).
  */
 export function getRepository(): Repository {
   if (cached) return cached;
-  cached = isSupabaseConfigured() ? createSupabaseRepository() : createStaticRepository();
+  cached = isSupabaseConfigured() ? withFallback(createSupabaseRepository(), createStaticRepository()) : createStaticRepository();
   return cached;
 }
 

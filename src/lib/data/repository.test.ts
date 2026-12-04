@@ -37,5 +37,28 @@ describe('getRepository', () => {
     vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'anon');
     resetRepositoryCache();
     expect(getRepository().kind).toBe('supabase');
+    expect(getRepository()).toBe(getRepository());
+  });
+
+  it('serves the static seed when Supabase is configured but fails', async () => {
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://example.invalid');
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY', 'sb_publishable_x');
+    vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new Error('down'))));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    // postgrest-js retries rejected GETs with backoff, so the 4 s fallback timeout is what fires; fake the clock.
+    vi.useFakeTimers();
+    try {
+      resetRepositoryCache();
+      const repo = getRepository();
+      expect(repo.kind).toBe('supabase');
+      const result = repo.listSeries();
+      await vi.advanceTimersByTimeAsync(4000);
+      await expect(result).resolves.toHaveLength(3);
+      expect(warn).toHaveBeenCalledWith(expect.stringMatching(/^\[data\] supabase listSeries failed, serving static seed: /));
+    } finally {
+      vi.useRealTimers();
+      warn.mockRestore();
+      vi.unstubAllGlobals();
+    }
   });
 });

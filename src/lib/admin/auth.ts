@@ -38,7 +38,19 @@ export type AdminContext =
   | { status: 'unconfigured' }
   | { status: 'anonymous' }
   | { status: 'forbidden'; user: User }
-  | { status: 'admin'; user: User; supabase: AdminSupabase };
+  | { status: 'admin'; user: User; supabase: AdminSupabase; role: AdminRole };
+
+/**
+ * 'owner' = full rights. 'demo' = the shared judge account: RLS (0002_judge_demo.sql) blocks writes to the seed
+ * exhibition, secret works and seed storage objects; the UI and server actions explain that instead of failing.
+ */
+export type AdminRole = 'owner' | 'demo';
+
+/** Maps the `is_owner()` RPC result. Without migration 0002 the function does not exist and every admin is an owner. */
+export function roleFromRpc(result: { data: unknown; error: { code?: string } | null }): AdminRole {
+  if (!result.error) return result.data === true ? 'owner' : 'demo';
+  return result.error.code === 'PGRST202' ? 'owner' : 'demo';
+}
 
 async function checkIsAdmin(supabase: AdminSupabase, userId: string): Promise<boolean> {
   const rpc = await supabase.rpc('is_admin');
@@ -59,18 +71,21 @@ export const getAdminContext = cache(async (): Promise<AdminContext> => {
   const { data, error } = await supabase.auth.getUser();
   if (error || !data.user) return { status: 'anonymous' };
   const isAdmin = await checkIsAdmin(supabase, data.user.id);
-  return isAdmin ? { status: 'admin', user: data.user, supabase } : { status: 'forbidden', user: data.user };
+  if (!isAdmin) return { status: 'forbidden', user: data.user };
+  const owner = await supabase.rpc('is_owner');
+  if (owner.error && owner.error.code !== 'PGRST202') console.error('[admin] owner check failed:', owner.error.code, owner.error.message);
+  return { status: 'admin', user: data.user, supabase, role: roleFromRpc(owner) };
 });
 
 /**
  * For server components and actions. Anonymous visitors are redirected to the login page;
  * signed-in non-admins and static mode throw `AdminAuthError`.
  */
-export async function requireAdmin(): Promise<{ user: User; supabase: AdminSupabase }> {
+export async function requireAdmin(): Promise<{ user: User; supabase: AdminSupabase; role: AdminRole }> {
   const ctx = await getAdminContext();
   if (ctx.status === 'unconfigured') throw new AdminAuthError('unconfigured');
   if (ctx.status === 'anonymous') redirect(ADMIN_LOGIN);
   if (ctx.status === 'forbidden') throw new AdminAuthError('forbidden');
   assertAdmin(ctx.user, true);
-  return { user: ctx.user, supabase: ctx.supabase };
+  return { user: ctx.user, supabase: ctx.supabase, role: ctx.role };
 }

@@ -64,6 +64,27 @@ npm run seed:supabase
 (upsert), then upserts the 3 series and 22 artworks (matched on `slug`) with the public storage URLs. Running it
 again updates rows in place; it never creates duplicates.
 
+## 6. Judge demo account (optional, for a public admin)
+
+1. Run [`migrations/0002_judge_demo.sql`](migrations/0002_judge_demo.sql) in the SQL editor.
+2. In `.env.local` set `JUDGE_EMAIL`, `JUDGE_PASSWORD` (12+ characters) and `CRON_SECRET` (32+ random characters).
+3. `npm run setup:judge`. It creates the confirmed user, registers it as a `demo` admin, marks the 3 seed series and
+   22 seed works (`is_seed`), snapshots them into the private schema and stores `sha256(CRON_SECRET)`. Re-run it after
+   `seed:supabase` or after changing the password.
+4. On Vercel add `CRON_SECRET` (same value). `vercel.json` calls `/api/keepalive` daily; it runs `keepalive(secret)`
+   with the public key, which keeps the project awake and re-inserts deleted seed rows.
+
+What the demo admin can and cannot do (enforced by RLS, so also when calling Supabase directly):
+
+| Allowed | Refused |
+|---|---|
+| Create series and works, upload images, edit or delete its own rows | Delete or edit seed series/works, clear `is_seed` |
+| | Create or mark secret works |
+| | Overwrite or delete storage objects under `seed/` |
+| | Change its email or password (a trigger on `auth.users` pins them) |
+
+The site also falls back to the bundled seed when Supabase is down or slow (4 s timeout per call).
+
 ## Troubleshooting
 
 - **`Missing Supabase credentials`**: `.env.local` is missing `NEXT_PUBLIC_SUPABASE_URL` or `SUPABASE_SERVICE_ROLE_KEY`.
