@@ -28,41 +28,7 @@ export interface UploadResult {
 
 const ONE_YEAR = String(60 * 60 * 24 * 365);
 
-export const UPLOAD_MESSAGES = {
-  auth: "Your session expired or this account can't upload. Sign in again.",
-  tooLarge: 'This image is too large to upload.',
-  type: "This file type can't be uploaded.",
-  generic: 'Upload failed. Please try again.',
-} as const;
-
-/** Fields of a Supabase `StorageError` / `StorageApiError`; all optional so any thrown value can be passed. */
-export interface StorageErrorLike {
-  message?: unknown;
-  status?: unknown;
-  statusCode?: unknown;
-  code?: unknown;
-}
-
-/**
- * Maps a raw Storage error to a plain message for the admin. RLS failures arrive as HTTP 400 with
- * `statusCode: '403'` and "new row violates row-level security policy", so status, statusCode, code and message are all checked.
- */
-export function uploadErrorMessage(error: unknown): string {
-  const e = (typeof error === 'object' && error !== null ? error : {}) as StorageErrorLike;
-  const codes = [e.status, e.statusCode].map((v) => String(v ?? ''));
-  const text = [e.message, e.code]
-    .map((v) => (typeof v === 'string' ? v : ''))
-    .join(' ')
-    .toLowerCase();
-  if (codes.includes('401') || codes.includes('403') || /row-level security|unauthori[sz]ed|access ?denied|invalid ?jwt|jwt expired|forbidden/.test(text)) {
-    return UPLOAD_MESSAGES.auth;
-  }
-  if (codes.includes('413') || /too large|entitytoolarge|maximum allowed size/.test(text)) return UPLOAD_MESSAGES.tooLarge;
-  if (codes.includes('415') || /mime|invalid ?type/.test(text)) return UPLOAD_MESSAGES.type;
-  return UPLOAD_MESSAGES.generic;
-}
-
-/** Uploads the given blobs; on any failure removes what was written and throws an error with a plain message. */
+/** Uploads the given blobs; on any failure removes what was written and throws a readable error. */
 export async function uploadArtworkImages(client: StorageClient, input: UploadInput): Promise<UploadResult> {
   const keys = artworkObjectKeys(input.seriesSlug, input.artworkSlug, input.now ?? Date.now());
   const bucket = client.storage.from(STORAGE_BUCKET);
@@ -73,16 +39,10 @@ export async function uploadArtworkImages(client: StorageClient, input: UploadIn
 
   const result: UploadResult = { keys: [] };
   for (const job of jobs) {
-    let error: unknown = null;
-    try {
-      ({ error } = await bucket.upload(job.key, job.blob, { contentType: 'image/webp', cacheControl: ONE_YEAR, upsert: false }));
-    } catch (thrown) {
-      error = thrown ?? new Error('upload threw');
-    }
+    const { error } = await bucket.upload(job.key, job.blob, { contentType: 'image/webp', cacheControl: ONE_YEAR, upsert: false });
     if (error) {
       await removeObjects(client, result.keys);
-      console.warn('[admin] upload failed:', (error as StorageErrorLike).message ?? error);
-      throw new Error(uploadErrorMessage(error));
+      throw new Error(`Upload failed: ${error.message}`);
     }
     result.keys.push(job.key);
     result[job.field] = bucket.getPublicUrl(job.key).data.publicUrl;
