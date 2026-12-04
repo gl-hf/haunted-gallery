@@ -1,0 +1,342 @@
+/* Haunted-mode DOM effects. Colours come from tokens only. Stacking: content < flashlight < eyes < ghosts < HUD < flicker. */
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---------- midnight flicker ---------- */
+.flicker {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  pointer-events: none;
+  background: var(--flicker-light);
+  opacity: 0;
+  animation: tubeDying 1200ms linear forwards;
+}
+.flickerReduced {
+  animation-name: lightsFade;
+  animation-duration: 600ms;
+  animation-timing-function: var(--ease-out);
+  animation-fill-mode: forwards;
+}
+/* Three relights at ~190, 550 and 890 ms: never more than 3 flashes per second. */
+@keyframes tubeDying {
+  0% { opacity: 1; }
+  6% { opacity: 0.9; }
+  9% { opacity: 0.04; }
+  13% { opacity: 0.1; }
+  16% { opacity: 0.85; }
+  20% { opacity: 0.6; }
+  23% { opacity: 0.02; }
+  40% { opacity: 0.06; }
+  46% { opacity: 0.7; }
+  50% { opacity: 0.08; }
+  68% { opacity: 0; }
+  74% { opacity: 0.32; }
+  78% { opacity: 0; }
+  100% { opacity: 0; }
+}
+@keyframes lightsFade {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+/* ---------- ?haunt=midnight clock HUD ---------- */
+.clockHud {
+  position: fixed;
+  top: calc(var(--header-h) + 18px);
+  left: 50%;
+  z-index: 1001;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  border: var(--bw-hair) solid var(--hairline);
+  border-radius: var(--r-pill);
+  background: var(--btn-ghost-bg);
+  color: var(--fg);
+  font-family: var(--font-mono);
+  font-size: var(--fs-mono-link);
+  letter-spacing: var(--ls-hint);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  transition: opacity var(--dur-slow) var(--ease-out);
+}
+.clockDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--danger);
+  animation: dotPulse 1s steps(2, jump-none) infinite;
+}
+.clockMidnight {
+  color: var(--accent);
+}
+.clockGone {
+  opacity: 0;
+}
+@keyframes dotPulse {
+  50% { opacity: 0.2; }
+}
+
+/* ---------- DOM flashlight ---------- */
+.flashlight {
+  --fx: 50vw;
+  --fy: 50vh;
+  --fr: 170px;
+  position: fixed;
+  /* Start below the header so navigation and the theme toggle stay findable in the dark.
+     The gradient is drawn in viewport coordinates via background-attachment: fixed. */
+  inset: var(--header-h) 0 0 0;
+  z-index: 40;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at var(--fx) var(--fy), var(--flashlight-warm) 0, transparent calc(var(--fr) * 1.1)),
+    radial-gradient(
+      circle at var(--fx) var(--fy),
+      transparent 0,
+      transparent var(--fr),
+      var(--flashlight-dark-1) calc(var(--fr) * 1.9),
+      var(--flashlight-dark-2) calc(var(--fr) * 3.05)
+    );
+  background-attachment: fixed;
+  animation: fadeIn 1.4s var(--ease-out) both;
+}
+
+/* ---------- watching eyes ---------- */
+.eyes {
+  position: fixed;
+  z-index: 61;
+  pointer-events: none;
+  opacity: 0;
+  will-change: opacity;
+}
+.eyesReduced {
+  opacity: 0.75;
+}
+.eyeLid {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 60ms linear;
+}
+.eyeLidHalf {
+  transform: scaleY(0.5);
+}
+.sclera {
+  fill: var(--eye-sclera);
+}
+.pupil {
+  fill: var(--eye-glow);
+}
+.pupils {
+  filter: drop-shadow(0 0 3px var(--eye-glow));
+}
+@media (max-width: 699px) {
+  .eyes {
+    display: none;
+  }
+}
+
+/* ---------- ghosts ---------- */
+.ghostSvg {
+  display: block;
+  overflow: visible;
+  filter: drop-shadow(0 0 10px var(--ghost-glow));
+}
+.ghostBody {
+  fill: var(--ghost-body);
+}
+.ghostShine {
+  fill: none;
+  stroke: var(--ghost-glow);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  opacity: 0.6;
+}
+.ghostEye {
+  fill: var(--ghost-eye);
+}
+
+.ghostClip {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 62;
+  overflow: hidden;
+  pointer-events: none;
+  will-change: transform;
+}
+.ghostClipFree {
+  overflow: visible;
+}
+.ghostButton {
+  display: block;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  pointer-events: auto;
+  will-change: transform, opacity;
+  border-radius: 40%;
+}
+.ghostButton:focus-visible {
+  outline: 1px solid var(--focus);
+  outline-offset: 4px;
+}
+.ghostInner {
+  position: relative;
+  display: block;
+}
+.ghostPoof {
+  pointer-events: none;
+  animation: poof 520ms var(--ease-out) forwards;
+}
+.ghostPoof::before,
+.ghostPoof::after {
+  content: '';
+  position: absolute;
+  inset: -20%;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 20% 30%, var(--ghost-body) 0 2px, transparent 3px),
+    radial-gradient(circle at 78% 22%, var(--accent) 0 2px, transparent 3px),
+    radial-gradient(circle at 85% 70%, var(--ghost-body) 0 1.5px, transparent 2.5px),
+    radial-gradient(circle at 15% 80%, var(--accent) 0 1.5px, transparent 2.5px),
+    radial-gradient(circle at 50% 8%, var(--ghost-body) 0 1.5px, transparent 2.5px);
+  animation: sparkle 520ms var(--ease-out) forwards;
+}
+.ghostPoof::after {
+  transform: rotate(45deg);
+}
+@keyframes poof {
+  0% { transform: scale(1); opacity: 1; filter: brightness(1); }
+  35% { transform: scale(1.25); opacity: 1; filter: brightness(1.8); }
+  100% { transform: scale(1.7); opacity: 0; filter: brightness(2.2); }
+}
+@keyframes sparkle {
+  from { transform: scale(0.6); opacity: 1; }
+  to { transform: scale(1.5); opacity: 0; }
+}
+[data-motion='reduced'] .ghostPoof {
+  animation: lightsFade 520ms var(--ease-out) forwards;
+}
+[data-motion='reduced'] .ghostPoof::before,
+[data-motion='reduced'] .ghostPoof::after {
+  display: none;
+}
+
+/* keyboard catch buttons for 3D ghosts */
+.sceneCatch {
+  position: fixed;
+  left: 50%;
+  bottom: 64px;
+  z-index: 63;
+  transform: translateX(-50%);
+}
+.sceneCatchButton:not(:focus-visible) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+.sceneCatchButton {
+  font-family: var(--font-mono);
+  font-size: var(--fs-mono);
+  letter-spacing: var(--ls-toggle);
+  text-transform: uppercase;
+  color: var(--fg);
+  background: var(--btn-ghost-bg);
+  border: var(--bw-hair) solid var(--border-strong);
+  border-radius: var(--r-pill);
+  padding: 8px 14px;
+  cursor: pointer;
+}
+.sceneCatchButton:focus-visible {
+  outline: 1px solid var(--focus);
+  outline-offset: 3px;
+}
+
+/* ---------- ghost counter ---------- */
+.counterWrap {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  z-index: 63;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+  animation: fadeIn 1.2s var(--ease-out) both;
+}
+.counter {
+  color: var(--fg);
+}
+.bump {
+  display: inline-block;
+  animation: bump 700ms var(--ease-out);
+}
+@keyframes bump {
+  0% { transform: translateY(0); color: var(--accent); }
+  30% { transform: translateY(-3px); color: var(--accent); }
+  100% { transform: translateY(0); }
+}
+.awaits {
+  pointer-events: auto;
+  font-family: var(--font-mono);
+  font-size: var(--fs-mono-link);
+  letter-spacing: var(--ls-toggle);
+  text-transform: uppercase;
+  color: var(--fg);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-thickness: 1px;
+  animation: softPulse 2.4s ease-in-out infinite;
+}
+.awaits:focus-visible {
+  outline: 1px solid var(--focus);
+  outline-offset: 4px;
+}
+@keyframes softPulse {
+  0%, 100% { opacity: 0.65; text-shadow: none; }
+  50% { opacity: 1; text-shadow: 0 0 12px var(--accent); }
+}
+[data-motion='reduced'] .awaits,
+[data-motion='reduced'] .bump {
+  animation: none;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .flicker:not(.flickerReduced) {
+    animation-name: lightsFade;
+    animation-duration: 600ms;
+    animation-timing-function: var(--ease-out);
+    animation-fill-mode: forwards;
+  }
+  .clockDot,
+  .awaits,
+  .bump {
+    animation: none;
+  }
+}
