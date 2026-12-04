@@ -107,7 +107,7 @@ The project was built from scratch during the Kiroween 2026 submission period.
 
 ## How Kiro was used
 
-Everything was built with Kiro, starting from one kickoff prompt (`docs/kickoff-prompt.md`). Specs, steering and hooks
+Everything was built with Kiro. Specs, steering and hooks
 are all checked in under `.kiro/`.
 
 **Spec-driven development.** The project has three specs (`gallery-core`, `immersive-scene`, `haunted-mode`), each with
