@@ -4,7 +4,7 @@ import { createSupabaseRepository } from './supabase';
 
 /** True when the public Supabase env vars are present. */
 export function isSupabaseConfigured(env: Record<string, string | undefined> = process.env): boolean {
-  return Boolean(env.NEXT_PUBLIC_SUPABASE_URL && env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
+  return Boolean(env.NEXT_PUBLIC_SUPABASE_URL && (env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || env.NEXT_PUBLIC_SUPABASE_ANON_KEY));
 }
 
 let cached: Repository | null = null;

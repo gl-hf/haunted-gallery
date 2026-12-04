@@ -8,6 +8,13 @@ describe('isSupabaseConfigured', () => {
     expect(isSupabaseConfigured({ NEXT_PUBLIC_SUPABASE_URL: '', NEXT_PUBLIC_SUPABASE_ANON_KEY: 'anon' })).toBe(false);
     expect(isSupabaseConfigured({ NEXT_PUBLIC_SUPABASE_URL: 'https://x.supabase.co', NEXT_PUBLIC_SUPABASE_ANON_KEY: 'anon' })).toBe(true);
   });
+
+  it('accepts the publishable key instead of the legacy anon key', () => {
+    expect(isSupabaseConfigured({ NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_x' })).toBe(false);
+    expect(
+      isSupabaseConfigured({ NEXT_PUBLIC_SUPABASE_URL: 'https://x.supabase.co', NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_x' }),
+    ).toBe(true);
+  });
 });
 
 describe('getRepository', () => {
@@ -19,6 +26,7 @@ describe('getRepository', () => {
   it('falls back to the static seed without Supabase env', () => {
     vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', '');
     vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', '');
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY', '');
     resetRepositoryCache();
     expect(getRepository().kind).toBe('static');
     expect(getRepository()).toBe(getRepository());

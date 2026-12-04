@@ -27,7 +27,8 @@ export function ConfigureSupabaseNotice() {
           <span>
             Copy <span className={s.code}>.env.example</span> to <span className={s.code}>.env.local</span> and set{' '}
             <span className={s.code}>NEXT_PUBLIC_SUPABASE_URL</span>,{' '}
-            <span className={s.code}>NEXT_PUBLIC_SUPABASE_ANON_KEY</span> (and{' '}
+            <span className={s.code}>NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY</span> (or the legacy{' '}
+            <span className={s.code}>NEXT_PUBLIC_SUPABASE_ANON_KEY</span>; and{' '}
             <span className={s.code}>SUPABASE_SERVICE_ROLE_KEY</span> for the seed script only). Restart the server.
           </span>
         </li>
