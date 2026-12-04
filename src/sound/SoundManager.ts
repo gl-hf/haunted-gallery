@@ -1,0 +1,274 @@
+/**
+ * SoundManager: the policy side of the sound engine (opt-in, mute, pause, theme, rate limits).
+ *
+ * Tone.js is imported only inside `enable()`: importing it creates an AudioContext, and the
+ * site must not create one before the user opts in through the sound gate.
+ */
+import type { Theme } from '@/lib/theme';
+import type { Engine } from './engine';
+import {
+  LAYER_KEYS,
+  LAYER_RAMP_S,
+  LAYERS,
+  RateLimiter,
+  SFX_MIN_INTERVAL_MS,
+  THEME_CROSSFADE_S,
+  clamp01,
+  defaultLayerLevels,
+  layerTargets,
+  type LayerKey,
+} from './layers';
+import type { LayerId, PlayParams, SfxId, SoundApi } from './types';
+
+/** 'on' | 'off': the user's last answer at the sound gate. */
+export const SOUND_PREF_KEY = 'hg:sound';
+/** '1' | '0' */
+export const MUTED_KEY = 'hg:muted';
+
+export type SoundPreference = 'on' | 'off';
+
+type KeyValueStorage = Pick<Storage, 'getItem' | 'setItem'>;
+
+export interface SoundManagerOptions {
+  /** Clock for rate limiting (ms). Defaults to performance.now / Date.now. */
+  now?: () => number;
+  /** Defaults to window.localStorage when available. */
+  storage?: KeyValueStorage | null;
+  /** Give up if the AudioContext has not started after this long (ms). */
+  startTimeoutMs?: number;
+}
+
+/** Steering (haunted-mode.md): mute reaches silence within 100 ms. */
+const MUTE_RAMP_S = 0.1;
+const PAUSE_RAMP_S = 0.3;
+const START_TIMEOUT_MS = 4000;
+
+function defaultStorage(): KeyValueStorage | null {
+  try {
+    return typeof window !== 'undefined' ? window.localStorage : null;
+  } catch {
+    return null; // storage blocked (privacy mode, sandboxed iframe)
+  }
+}
+
+function defaultNow(): number {
+  return typeof performance !== 'undefined' ? performance.now() : Date.now();
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(message)), ms);
+    promise.then(
+      (v) => {
+        clearTimeout(timer);
+        resolve(v);
+      },
+      (e: unknown) => {
+        clearTimeout(timer);
+        reject(e);
+      },
+    );
+  });
+}
+
+export class SoundManager implements SoundApi {
+  private _enabled = false;
+  private _muted: boolean;
+  private paused = false;
+  private ducked = false;
+  private theme: Theme = 'light';
+  private readonly levels: Record<LayerId, number> = defaultLayerLevels();
+  private readonly listeners = new Set<() => void>();
+  private readonly limiter: RateLimiter<SfxId>;
+  private readonly storage: KeyValueStorage | null;
+  private readonly startTimeoutMs: number;
+  private engine: Engine | null = null;
+  private enabling: Promise<void> | null = null;
+  /** Bumped by disable() so an in-flight enable() can tell it was cancelled. */
+  private generation = 0;
+  private warned = false;
+
+  constructor(options: SoundManagerOptions = {}) {
+    this.storage = options.storage === undefined ? defaultStorage() : options.storage;
+    this.limiter = new RateLimiter(SFX_MIN_INTERVAL_MS, options.now ?? defaultNow);
+    this.startTimeoutMs = options.startTimeoutMs ?? START_TIMEOUT_MS;
+    this._muted = this.read(MUTED_KEY) === '1';
+  }
+
+  get enabled(): boolean {
+    return this._enabled;
+  }
+
+  get muted(): boolean {
+    return this._muted;
+  }
+
+  /** The user's stored gate answer, or null if they never answered. */
+  get preference(): SoundPreference | null {
+    const v = this.read(SOUND_PREF_KEY);
+    return v === 'on' || v === 'off' ? v : null;
+  }
+
+  /** Current theme (as last set by enable/setTheme). */
+  get currentTheme(): Theme {
+    return this.theme;
+  }
+
+  enable(theme: Theme): Promise<void> {
+    this.theme = theme;
+    if (this._enabled) {
+      this.applyLayers(THEME_CROSSFADE_S);
+      return Promise.resolve();
+    }
+    if (!this.enabling) {
+      this.enabling = this.start().finally(() => {
+        this.enabling = null;
+      });
+    }
+    return this.enabling;
+  }
+
+  private async start(): Promise<void> {
+    const gen = this.generation;
+    try {
+      const [Tone, { createEngine }] = await Promise.all([
+        import('tone'),
+        import('./engine'),
+      ]);
+      // Resumes the AudioContext. Rejects/hangs if the browser refuses (no user gesture).
+      await withTimeout(Tone.start(), this.startTimeoutMs, 'AudioContext did not start');
+      if (gen !== this.generation) return; // disable() was called meanwhile
+      this.engine = createEngine(Tone, { master: this.masterTarget(), ducked: this.ducked });
+      this._enabled = true;
+      this.write(SOUND_PREF_KEY, 'on');
+      this.applyLayers(THEME_CROSSFADE_S);
+      this.notify();
+    } catch (err) {
+      this.warnOnce('enable failed, staying silent', err);
+      this.teardown();
+    }
+  }
+
+  disable(): void {
+    this.generation++;
+    const wasEnabled = this._enabled;
+    this.teardown();
+    this.write(SOUND_PREF_KEY, 'off');
+    if (wasEnabled) this.notify();
+  }
+
+  private teardown(): void {
+    this.engine?.dispose();
+    this.engine = null;
+    this._enabled = false;
+    this.levels['line-creak'] = 0;
+    this.limiter.reset();
+  }
+
+  setMuted(muted: boolean): void {
+    if (muted === this._muted) return;
+    this._muted = muted;
+    this.write(MUTED_KEY, muted ? '1' : '0');
+    this.engine?.setMaster(this.masterTarget(), MUTE_RAMP_S);
+    this.notify();
+  }
+
+  /** Tab hidden → fade the master out; visible → back (unless muted). Not persisted. */
+  setPaused(paused: boolean): void {
+    if (paused === this.paused) return;
+    this.paused = paused;
+    this.engine?.setMaster(this.masterTarget(), PAUSE_RAMP_S);
+  }
+
+  play(id: SfxId, params?: PlayParams): void {
+    if (!this.engine || !this._enabled || this._muted || this.paused) return;
+    if (!(id in SFX_MIN_INTERVAL_MS) || !this.limiter.allow(id)) return;
+    const rate = params?.rate;
+    const pan = params?.pan;
+    try {
+      this.engine.play(id, {
+        intensity: params?.intensity === undefined ? 1 : clamp01(params.intensity),
+        rate: rate !== undefined && Number.isFinite(rate) ? Math.min(4, Math.max(0.25, rate)) : 1,
+        pan: pan !== undefined && Number.isFinite(pan) ? Math.min(1, Math.max(-1, pan)) : null,
+      });
+    } catch (err) {
+      this.warnOnce(`play('${id}') failed`, err);
+    }
+  }
+
+  setLayer(id: LayerId, intensity: number): void {
+    // No-op while disabled or muted (steering rule); the master is silent anyway.
+    if (!this.engine || !this._enabled || this._muted || !(id in LAYER_RAMP_S)) return;
+    this.levels[id] = clamp01(intensity);
+    this.applyLayers(LAYER_RAMP_S[id], id);
+  }
+
+  duck(on: boolean): void {
+    if (on === this.ducked) return;
+    this.ducked = on;
+    this.engine?.setDuck(on);
+  }
+
+  setTheme(theme: Theme): void {
+    if (theme === this.theme) return;
+    this.theme = theme;
+    this.applyLayers(THEME_CROSSFADE_S);
+  }
+
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  /** Current target level per internal layer key (diagnostics / tests). */
+  layerTargets(): Record<LayerKey, number> {
+    return layerTargets(this.theme, this.levels);
+  }
+
+  // -------------------------------------------------------------------------------------------
+
+  private masterTarget(): number {
+    return this._muted || this.paused ? 0 : 1;
+  }
+
+  private applyLayers(seconds: number, only?: LayerId): void {
+    if (!this.engine) return;
+    const targets = layerTargets(this.theme, this.levels);
+    try {
+      for (const key of LAYER_KEYS) {
+        if (only && LAYERS[key].id !== only) continue;
+        this.engine.setLayer(key, targets[key], seconds);
+      }
+    } catch (err) {
+      this.warnOnce('layer update failed', err);
+    }
+  }
+
+  private notify(): void {
+    for (const l of [...this.listeners]) l();
+  }
+
+  private warnOnce(message: string, err: unknown): void {
+    if (this.warned) return;
+    this.warned = true;
+    console.warn(`[sound] ${message}:`, err);
+  }
+
+  private read(key: string): string | null {
+    try {
+      return this.storage?.getItem(key) ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  private write(key: string, value: string): void {
+    try {
+      this.storage?.setItem(key, value);
+    } catch {
+      /* storage full or blocked: preference just isn't remembered */
+    }
+  }
+}
