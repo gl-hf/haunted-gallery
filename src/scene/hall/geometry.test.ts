@@ -41,7 +41,8 @@ describe('buildNicheGeometry', () => {
       }),
       { numRuns: 30 },
     );
-  });
+    // ~9 s alone (tens of thousands of expect calls); the 5 s default times out under full-suite load.
+  }, 30_000);
 
   it('nicheHalfWidth is straight below the arch and a semicircle above', () => {
     const item = { nicheWidth: 2, nicheHeight: 4 };
